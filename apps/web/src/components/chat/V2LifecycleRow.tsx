@@ -2,7 +2,7 @@ import { T, Var, msg, useGT, useMessages } from "gt-react";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { AgentElapsed } from "./AgentElapsed";
 import { projectedSubagentsToRuntime } from "@t3tools/client-runtime/state/subagentRuntime";
-import { use, type ReactNode } from "react";
+import { createContext, use, type ReactNode } from "react";
 import { useThreadShell, useProject } from "../../state/entities";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { SideThreadsOpenContext, useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
@@ -71,6 +71,10 @@ import { Button, InlineButton } from "../ui/button";
 import { T3Wordmark } from "../T3Wordmark";
 
 export type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
+
+export const ComposerModelPickContext = createContext<
+  ((instanceId: ProviderInstanceId, model: string) => void) | null
+>(null);
 
 export function V2LifecycleRow(props: {
   readonly item: OrchestrationV2TurnItem;
@@ -739,37 +743,52 @@ function HandoffEndpoint(props: {
   const labelColor = providerTextColor(
     entry?.driverKind ?? ProviderDriverKind.make(props.instanceId),
   );
+  const pickModel = use(ComposerModelPickContext);
+  const tooltip = `${entry?.displayName ?? props.instanceId} · ${label}`;
+  const className =
+    "inline-flex min-w-0 items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+  const content = (
+    <>
+      <ProviderInstanceIcon
+        driverKind={entry?.driverKind ?? ProviderDriverKind.make(props.instanceId)}
+        displayName={entry?.displayName ?? props.instanceId}
+        accentColor={entry?.accentColor}
+        acpRegistryAgentId={entry?.acpRegistryAgentId}
+        acpRegistryIconUrl={entry?.acpRegistryIconUrl}
+        showBadge={showBadge}
+        size="compact"
+        iconClassName={cn(showBadge && "opacity-60")}
+        indicatorBackground="var(--background)"
+      />
+      <span className={cn("truncate font-medium", labelColor.className)} style={labelColor.style}>
+        {label}
+      </span>
+    </>
+  );
   return (
     <Tooltip>
       <TooltipTrigger
         render={
-          <span
-            tabIndex={0}
-            className="inline-flex min-w-0 items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          >
-            <ProviderInstanceIcon
-              driverKind={entry?.driverKind ?? ProviderDriverKind.make(props.instanceId)}
-              displayName={entry?.displayName ?? props.instanceId}
-              accentColor={entry?.accentColor}
-              acpRegistryAgentId={entry?.acpRegistryAgentId}
-              acpRegistryIconUrl={entry?.acpRegistryIconUrl}
-              showBadge={showBadge}
-              size="compact"
-              iconClassName={cn(showBadge && "opacity-60")}
-              indicatorBackground="var(--background)"
-            />
-            <span
-              className={cn("truncate font-medium", labelColor.className)}
-              style={labelColor.style}
+          pickModel !== null && model !== undefined && model.length > 0 ? (
+            <button
+              type="button"
+              aria-label={tooltip}
+              className={cn(
+                className,
+                "-mx-1 cursor-pointer px-1 transition-colors hover:bg-accent/40",
+              )}
+              onClick={() => pickModel(props.instanceId, model)}
             >
-              {label}
+              {content}
+            </button>
+          ) : (
+            <span tabIndex={0} className={className}>
+              {content}
             </span>
-          </span>
+          )
         }
       />
-      <TooltipPopup>
-        {entry?.displayName ?? props.instanceId} · {label}
-      </TooltipPopup>
+      <TooltipPopup>{tooltip}</TooltipPopup>
     </Tooltip>
   );
 }
