@@ -253,6 +253,25 @@ import {
   type SnoozePreset,
 } from "./Sidebar.snooze";
 import { ProjectFavicon } from "./ProjectFavicon";
+// #region kw:imports
+import {
+  clusterRowsByProject,
+  isProjectClusterMarker,
+  projectClusterId,
+  projectClusterMembers,
+  threadProjectKey,
+} from "~/kw/sidebar-project-clusters/projectClusters.logic";
+import {
+  CLUSTER_BULK_IDS,
+  clusterBulkExtras,
+  isClusterBulkId,
+  runClusterBulkAction,
+} from "~/kw/sidebar-project-clusters/clusterBulkActions";
+import { SidebarProjectCluster } from "~/kw/sidebar-project-clusters/SidebarProjectCluster";
+import { useCollapsedProjectClusters } from "~/kw/sidebar-project-clusters/useCollapsedProjectClusters";
+import { SidebarIconDock } from "~/kw/sidebar-icon-dock/SidebarIconDock";
+import { pointerOverIconDock, useProjectDock } from "~/kw/sidebar-icon-dock/useProjectDock";
+// #endregion kw:imports
 import { deriveProviderEntriesByEnvironment } from "../providerInstances";
 import { useStableCallback } from "../hooks/useStableCallback";
 import {
@@ -1338,6 +1357,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       openProjectSettings(projectGroup);
     },
   );
+  // #region kw:sidebar-icon-dock
+  const projectDock = useProjectDock();
+  // #endregion kw:sidebar-icon-dock
   const startThreadInProjectFolder = useStableCallback((group: SidebarProjectSnapshot) => {
     if (isMobile) setOpenMobile(false);
     const [entry] = buildSidebarProjectPickerEntries({
@@ -1371,6 +1393,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       : { id: "pin", label: gt`Pin project`, icon: "pin" },
                   ]
                 : []),
+              // #region kw:sidebar-icon-dock
+              projectDock.has(`${group.environmentId}:${group.id}`)
+                ? { id: "kw-dock-unpin", label: gt`Remover do topo`, icon: "pin-off" }
+                : { id: "kw-dock-pin", label: gt`Fixar no topo`, icon: "pin" },
+              // #endregion kw:sidebar-icon-dock
               { id: "project-settings", label: gt`Project settings`, icon: "settings" },
             ],
             position,
@@ -1392,6 +1419,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "project-settings":
             openProjectSettings(group);
             return;
+          // #region kw:sidebar-icon-dock
+          case "kw-dock-pin":
+            projectDock.track(`${group.environmentId}:${group.id}`, null);
+            return;
+          case "kw-dock-unpin":
+            projectDock.unpin(`${group.environmentId}:${group.id}`);
+            return;
+          // #endregion kw:sidebar-icon-dock
         }
       })();
     },
@@ -1460,6 +1495,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ),
     ),
   );
+  // #region kw:sidebar-project-clusters
+  const projectClusters = useCollapsedProjectClusters();
+  const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
+  const projectOf = (thread: EnvironmentThreadShell) =>
+    threadProjectKey(thread, logicalProjectKeys);
+  // #endregion kw:sidebar-project-clusters
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
     useSidebarOutlines({
       sections: [
@@ -1993,7 +2034,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const pointerOutsideThreadList = (point: { x: number; y: number }) => {
     // Search results replace the thread list, so only one of them is mounted.
     const bounds = (threadListRef.current ?? searchResultsListRef.current)?.getBoundingClientRect();
-    return bounds !== undefined && (point.x < bounds.left || point.x > bounds.right);
+    // #region kw:sidebar-icon-dock
+    return (
+      (bounds !== undefined && (point.x < bounds.left || point.x > bounds.right)) ||
+      pointerOverIconDock(point)
+    );
+    // #endregion kw:sidebar-icon-dock
   };
   // The path out of the list often crosses dnd-kit's edge zone, which autoscrolls the sidebar.
   const restoreDragScroll = () => {
@@ -2243,6 +2289,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           { kind: "thread", key, section, group, ...(outline.collapsed ? { hidden: true } : {}) },
         ];
       });
+    // #region kw:sidebar-project-clusters
+    const clusteredRowsOf = (
+      list: readonly EnvironmentThreadShell[],
+      section: SidebarSection,
+    ): SidebarListItem[] => {
+      return projectFolders !== null
+        ? rowsOf(list, section)
+        : clusterRowsByProject({
+            list,
+            section,
+            isOutlined: (key) => outlines.has(key),
+            projectOf,
+            rowsOf,
+            collapsedIds: projectClusters.collapsedIds,
+            routeRowThreadKey,
+          });
+    };
+    // #endregion kw:sidebar-project-clusters
     // Boring mode keeps a pinned open project or one the user filtered to, so it can start a thread.
     if (
       !hasProjectFolders &&
@@ -2256,19 +2320,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       return [];
     }
     const items: SidebarListItem[] = [{ kind: "marker", marker: "pinned-header" }];
-    const pinnedRows = rowsOf(pinnedThreads, "pinned");
+    // #region kw:sidebar-project-clusters
+    const pinnedRows = clusteredRowsOf(pinnedThreads, "pinned");
+    // #endregion kw:sidebar-project-clusters
     items.push(...pinnedRows);
     items.push({ kind: "marker", marker: "pinned-divider" });
-    const activeRows = rowsOf(activeThreads, "active");
+    // #region kw:sidebar-project-clusters
+    const activeRows = clusteredRowsOf(activeThreads, "active");
+    // #endregion kw:sidebar-project-clusters
     items.push({ kind: "marker", marker: "active-placeholder" });
     items.push(...activeRows);
     if (workingThreads.length > 0) {
       items.push({ kind: "marker", marker: "working-header" });
-      items.push(...rowsOf(visibleWorkingThreads, "working"));
+      // #region kw:sidebar-project-clusters
+      items.push(...clusteredRowsOf(visibleWorkingThreads, "working"));
+      // #endregion kw:sidebar-project-clusters
     }
     if (snoozedThreads.length > 0) {
       items.push({ kind: "marker", marker: "snoozed-header" });
-      items.push(...rowsOf(visibleSnoozedThreads, "snoozed"));
+      // #region kw:sidebar-project-clusters
+      items.push(...clusteredRowsOf(visibleSnoozedThreads, "snoozed"));
+      // #endregion kw:sidebar-project-clusters
     }
     items.push({ kind: "marker", marker: "settled-header" });
     const settledRows = rowsOf(renderedSettledThreads, "settled");
@@ -2277,6 +2349,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return items;
   })();
   // Preserve the list while streamed updates leave order unchanged to retain row memoization.
+  // #region kw:sidebar-project-clusters
   const sidebarListItemsKey = sidebarListItemsFresh
     .map((item) =>
       item.kind === "marker"
@@ -2284,11 +2357,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         : item.section +
           ":" +
           item.key +
-          (item.kind === "thread" && item.group
-            ? ":" + item.group + (item.hidden ? ":hidden" : "")
-            : ""),
+          (item.kind === "thread" && item.group ? ":" + item.group : "") +
+          (item.kind === "thread" && item.hidden ? ":hidden" : ""),
     )
     .join("\n");
+  // #endregion kw:sidebar-project-clusters
   const [sidebarListItemsState, setSidebarListItems] = useState(sidebarListItemsFresh);
   const [sidebarListItemsKeyState, setSidebarListItemsKeyState] = useState(sidebarListItemsKey);
   let sidebarListItems = sidebarListItemsState;
@@ -2720,10 +2793,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
 
   const handleMultiSelectContextMenu = useStableCallback(
-    async (position: { x: number; y: number }, source: ContextMenuSource) => {
+    // #region kw:sidebar-project-clusters
+    async (
+      position: { x: number; y: number },
+      source: ContextMenuSource,
+      clusterThreadKeys?: readonly string[],
+    ) => {
+      // #endregion kw:sidebar-project-clusters
       const api = readLocalApi();
       if (!api) return;
-      const selectedThreadKeys = [...useThreadSelectionStore.getState().selectedThreadKeys];
+      // #region kw:sidebar-project-clusters
+      const selectedThreadKeys = clusterThreadKeys
+        ? [...clusterThreadKeys]
+        : [...useThreadSelectionStore.getState().selectedThreadKeys];
+      // #endregion kw:sidebar-project-clusters
       const threadKeys = selectedThreadKeys.filter((threadKey) =>
         threadByKeyRef.current.has(threadKey),
       );
@@ -2763,6 +2846,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         (thread) =>
           canMarkLatestRunUnread(thread.latestRun) && threadRuntimeCanArchive(thread.runtime),
       );
+      // #region kw:sidebar-project-clusters
+      const clusterExtras = clusterThreadKeys
+        ? clusterBulkExtras({
+            threads: selectedThreads,
+            canUse: (thread) => serverConfigs.has(thread.environmentId),
+            isSnoozed: (thread) => snoozedThreadKeysRef.current.has(threadShellKey(thread)),
+            canArchive: (thread) => threadRuntimeCanArchive(thread.runtime),
+          })
+        : null;
+      // #endregion kw:sidebar-project-clusters
       // Presets sync across environments, so the first selected thread's stand for all.
       const menuOpenedAt = new Date();
       const snoozePresets = resolveSnoozePresets(
@@ -2781,6 +2874,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   disabled: !canOperateThreads(selectedThreads),
                 })
               : []),
+            // #region kw:sidebar-project-clusters
+            ...(clusterExtras && clusterExtras.pin.length > 0
+              ? [
+                  {
+                    id: CLUSTER_BULK_IDS.pin,
+                    label: gt`Fixar (${{ count: clusterExtras.pin.length }})`,
+                    disabled: !canOperateThreads(clusterExtras.pin),
+                  },
+                ]
+              : []),
+            // #endregion kw:sidebar-project-clusters
             ...(unpinMenuItem
               ? [{ ...unpinMenuItem, disabled: !canOperateThreads(pinnedSelectedThreads) }]
               : []),
@@ -2812,6 +2916,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   },
                 ]
               : []),
+            // #region kw:sidebar-project-clusters
+            ...(clusterExtras && clusterExtras.wake.length > 0
+              ? [
+                  {
+                    id: CLUSTER_BULK_IDS.wake,
+                    label: gt`Acordar (${{ count: clusterExtras.wake.length }})`,
+                    disabled: !canOperateThreads(clusterExtras.wake, true),
+                  },
+                ]
+              : []),
+            // #endregion kw:sidebar-project-clusters
             ...(titleRegenerationMenuItem
               ? [
                   {
@@ -2830,6 +2945,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   },
                 ]
               : []),
+            // #region kw:sidebar-project-clusters
+            ...(clusterExtras && clusterExtras.archive.length > 0
+              ? [
+                  {
+                    id: CLUSTER_BULK_IDS.archive,
+                    label: gt`Arquivar (${{ count: clusterExtras.archive.length }})`,
+                    disabled: !canOperateThreads(clusterExtras.archive),
+                  },
+                ]
+              : []),
+            // #endregion kw:sidebar-project-clusters
             {
               id: "delete",
               label: gt`Delete (${{ count }})`,
@@ -2842,6 +2968,35 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ),
       );
       if (clicked._tag === "Failure" || clicked.value === null) return;
+      // #region kw:sidebar-project-clusters
+      if (clusterExtras && isClusterBulkId(clicked.value)) {
+        await runClusterBulkAction({
+          action: clicked.value,
+          extras: clusterExtras,
+          check: checkThreadOperations,
+          pin: attemptPin,
+          wake: attemptUnsnooze,
+          archive: archiveThread,
+          confirmArchive: confirmThreadArchive
+            ? async (count) => {
+                const confirmed = await settlePromise(() =>
+                  api.dialogs.confirm(gt`Arquivar ${{ count }} threads?`),
+                );
+                return confirmed._tag === "Success" && confirmed.value;
+              }
+            : null,
+          failed: (failures, error) =>
+            toastManager.add(
+              stackedThreadToast({
+                type: "error",
+                title: gt`Falha ao arquivar ${{ count: failures }} threads`,
+                description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
+              }),
+            ),
+        });
+        return;
+      }
+      // #endregion kw:sidebar-project-clusters
       const actionTargets =
         clicked.value === "unpin"
           ? pinnedSelectedThreads
@@ -3768,6 +3923,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
+            {/* #region kw:sidebar-icon-dock */}
+            <SidebarIconDock
+              dock={projectDock}
+              threadByKey={threadByKey}
+              settledThreadKeys={settledThreadKeys}
+              activeThreadKey={routeRowThreadKey}
+              activeDraftId={newThreadContext.routeDraftId}
+              dragging={dragState !== null}
+              projectByKey={projectByKey}
+              iconFallbacksByKey={projectIconFallbacksByKey}
+              localLastVisitedAtById={localLastVisitedAtById}
+              onNavigate={(threadRef) => void navigateToThread(threadRef)}
+              onSettle={(threadKey) => settleThreads([threadKey])}
+            />
+            {/* #endregion kw:sidebar-icon-dock */}
           </SidebarGroup>
         }
       >
@@ -4075,7 +4245,49 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onDraftContextMenu={handleDraftContextMenu}
                       />,
                     ];
-                    for (const item of sidebarListItems) {
+                    // #region kw:sidebar-project-clusters
+                    for (const [index, item] of sidebarListItems.entries()) {
+                      if (item.kind === "marker" && isProjectClusterMarker(item.marker)) {
+                        const marker = item.marker;
+                        const cluster = projectClusterMembers({
+                          items: sidebarListItems,
+                          markerIndex: index,
+                          threadByKey,
+                          projectOf,
+                        });
+                        items.push(
+                          <SidebarProjectCluster
+                            key={marker}
+                            marker={marker}
+                            {...cluster}
+                            snooze={{
+                              allowed: canOperateThreads(cluster.threads, true),
+                              timestampFormat,
+                              snoozeNow,
+                              onSnooze: (choice) => void snoozeThreads(cluster.threads, choice),
+                              onWake: () => {
+                                if (!checkThreadOperations(cluster.threads, true)) return;
+                                for (const member of cluster.threads)
+                                  attemptUnsnooze(scopeThreadRef(member.environmentId, member.id));
+                              },
+                            }}
+                            projectByKey={projectByKey}
+                            displayNameByKey={projectDisplayNameByKey}
+                            iconFallbacksByKey={projectIconFallbacksByKey}
+                            localLastVisitedAtById={localLastVisitedAtById}
+                            onToggle={() => projectClusters.toggle(projectClusterId(marker))}
+                            onContextMenu={(position, source) =>
+                              void handleMultiSelectContextMenu(
+                                position,
+                                source,
+                                cluster.threads.map(threadShellKey),
+                              )
+                            }
+                          />,
+                        );
+                        continue;
+                      }
+                      // #endregion kw:sidebar-project-clusters
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
                         if (!outline) continue;

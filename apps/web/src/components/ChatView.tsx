@@ -158,7 +158,8 @@ import {
   useState,
 } from "react";
 import { BackgroundThreadContext } from "./chat/backgroundThread";
-import { WorkspaceMutationIdContext } from "./chat/ChatMarkdownMedia";
+// #region kw:handoff-model-pick
+// #endregion kw:handoff-model-pick
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import {
   assistantCitationFromLocation,
@@ -365,6 +366,11 @@ import {
 } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { ThreadDetailsPanel } from "./chat/ThreadDetailsPanel";
+// #region kw:imports
+import { useBranchAgentRunner } from "~/kw/branch-actions/useBranchAgentRunner";
+import { TimelineContexts } from "~/kw/handoff-model-pick/HandoffModelPick";
+import { ResetCreditBanner } from "~/kw/reset-credit-banner/ResetCreditBanner";
+// #endregion kw:imports
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import {
   offersWorkspaceModes,
@@ -3435,6 +3441,9 @@ export default function ChatView(props: ChatViewProps) {
     void onSend(undefined, "auto", "foreground", { annotation, image });
   };
   const sendPreviewAnnotationStable = useStableCallback(sendPreviewAnnotation);
+  // #region kw:branch-actions
+  const runBranchAgentStable = useBranchAgentRunner(activeThreadRef, runProjectScriptStable);
+  // #endregion kw:branch-actions
   const onComposerResumeStable = useStableCallback(onResume);
   const onComposerCompactContextStable = useStableCallback(onCompactContext);
   // Read from the projection the footer renders, so the scroll below sees the new message.
@@ -3957,7 +3966,21 @@ export default function ChatView(props: ChatViewProps) {
               {...conversationArea}
               className="relative flex min-h-0 flex-1 flex-col bg-background"
             >
-              <WorkspaceMutationIdContext value={workspaceMutationId}>
+              {/* #region kw:reset-credit-banner */}
+              <ResetCreditBanner
+                environmentId={environmentId}
+                providerInstanceId={activeProviderInstanceId}
+                model={activeUsageModel}
+                providers={providerStatuses}
+                sources={serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES}
+              />
+              {/* #endregion kw:reset-credit-banner */}
+              {/* #region kw:handoff-model-pick */}
+              <TimelineContexts
+                workspaceMutationId={workspaceMutationId}
+                pickModel={canOperateThread ? onProviderModelSelectStable : null}
+              >
+                {/* #endregion kw:handoff-model-pick */}
                 <ThreadTimeline
                   pendingApprovals={pendingApprovals}
                   heldApprovalRequestIds={heldApprovalRequestIds}
@@ -4073,7 +4096,9 @@ export default function ChatView(props: ChatViewProps) {
                     ? {}
                     : { historyControls: threadHistoryControls })}
                 />
-              </WorkspaceMutationIdContext>
+                {/* #region kw:handoff-model-pick */}
+              </TimelineContexts>
+              {/* #endregion kw:handoff-model-pick */}
 
               {showScrollToBottom && !isThreadFindActive && (
                 <ScrollToEndButton
@@ -4234,6 +4259,9 @@ export default function ChatView(props: ChatViewProps) {
                                     : composerBannerItems
                                 }
                                 resumeCompactionTokens={resumeCompactionTokens}
+                                // #region kw:context-meter
+                                contextWindow={activeContextWindow}
+                                // #endregion kw:context-meter
                                 keepFullHistory={keepFullHistory}
                                 onToggleKeepFullHistory={toggleKeepFullHistoryStable}
                                 sideChatAvailable={sideChat.available}
@@ -4509,6 +4537,9 @@ export default function ChatView(props: ChatViewProps) {
                     ? { onCheckoutPullRequestRequest: openPullRequestDialogStable }
                     : {})}
                   onComposerFocusRequest={scheduleComposerFocusStable}
+                  // #region kw:branch-actions
+                  onRunBranchAgent={runBranchAgentStable}
+                  // #endregion kw:branch-actions
                   {...(isGitRepo ? { onOpenChanges: openChangesFromThreadPanelStable } : {})}
                   onRunProjectScript={runProjectScriptStable}
                   onAddProjectScript={saveProjectScriptStable}

@@ -173,7 +173,9 @@ export function ThreadDetailsBlocks(props: {
                 className={cn(
                   "not-has-[[data-thread-details-block]:not(:empty)]:hidden",
                   (group !== "versionControl" || props.density === "full") &&
-                    "border-border/65 [[data-thread-details-unit]:has([data-thread-details-block]:not(:empty))~&]:border-t",
+                    // #region kw:thread-details-layout
+                    "border-foreground/12 [[data-thread-details-unit]:has([data-thread-details-block]:not(:empty))~&]:border-t",
+                  // #endregion kw:thread-details-layout
                 )}
               >
                 {group === null ? (

@@ -91,6 +91,15 @@ export function setReadAloudRevealer(next: (id: string) => boolean) {
   };
 }
 
+// #region kw:thread-goal
+export function revealTimelineMessage(id: string): boolean {
+  for (const reveal of revealers) {
+    if (reveal(id)) return true;
+  }
+  return false;
+}
+// #endregion kw:thread-goal
+
 /** Brings the word being read back into view and lets the thread follow it again. */
 export function returnToReadAloud() {
   if (!readingId) return;

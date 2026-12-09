@@ -19,17 +19,21 @@ import ProjectScriptsControl, { type ProjectScriptActionResult } from "../Projec
 import { T } from "gt-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
+// #region kw:imports
+import { ThreadDetailsBranch } from "~/kw/branch-actions/ThreadDetailsBranch";
+import type { BranchAgentRequest } from "~/kw/branch-actions/ThreadDetailsBranch.logic";
+import { ThreadDetailsGoal } from "~/kw/thread-goal/ThreadDetailsGoal";
+// #endregion kw:imports
 import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
-import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
+// #region kw:thread-details-layout
+// #endregion kw:thread-details-layout
 import { ThreadRepositorySections } from "./ThreadRepositorySections";
 import { ThreadServersPanel } from "./ThreadServersPanel";
-import {
-  ThreadDetailsContext,
-  ThreadDetailsUsage,
-  type ThreadDetailsUsageInput,
-} from "./ThreadDetailsUsage";
+// #region kw:thread-details-layout
+import type { ThreadDetailsUsageInput } from "./ThreadDetailsUsage";
+// #endregion kw:thread-details-layout
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
 import type { TaskListPlan } from "../../session-logic";
 import { ThreadDetailsItemsMenuItems } from "./ThreadDetailsItemsMenu";
@@ -91,6 +95,9 @@ interface ThreadDetailsPanelProps extends Pick<
   onStartFromOriginChange: (startFromOrigin: boolean) => void;
   onCheckoutPullRequestRequest?: (reference: string) => void;
   onComposerFocusRequest: () => void;
+  // #region kw:branch-actions
+  onRunBranchAgent?: ((request: BranchAgentRequest) => void) | undefined;
+  // #endregion kw:branch-actions
   onOpenChanges?: () => void;
   onRunProjectScript: (script: ProjectScript) => void;
   onAddProjectScript: ComponentProps<typeof ProjectScriptsControl>["onAddScript"];
@@ -298,26 +305,29 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 threadId={props.threadId}
               />
             ) : null,
-          relationships:
-            density === "full" && !props.draftId && (visible.lineage || visible.sideChats) ? (
-              <ThreadRelationshipsPanel
-                environmentId={props.environmentId}
-                threadId={props.threadId}
-                showLineage={visible.lineage}
-                showSideChats={visible.sideChats}
-              />
-            ) : null,
+          // #region kw:thread-details-layout
+          relationships: null,
+          // #endregion kw:thread-details-layout
           tasks:
             visible.tasks && props.taskList ? (
               <ThreadDetailsTasks plan={props.taskList} compact={density !== "full"} />
             ) : null,
-          usage: visible.usage ? (
-            <ThreadDetailsUsage {...props.usage} environmentId={props.environmentId} />
-          ) : null,
-          context:
-            visible.context && props.usage.contextWindow ? (
-              <ThreadDetailsContext usage={props.usage.contextWindow} />
+          // #region kw:branch-actions
+          branchSync:
+            offersGit && folderIsRepo && visible.branchSync ? (
+              <ThreadDetailsBranch
+                environmentId={props.environmentId}
+                threadId={props.threadId}
+                projectId={props.projectId}
+                gitCwd={props.gitCwd}
+                worktreePath={props.worktreePath}
+                envMode={props.envMode}
+                draftId={props.draftId}
+                activeThreadBranchOverride={props.activeThreadBranchOverride}
+                onRunBranchAgent={props.onRunBranchAgent}
+              />
             ) : null,
+          // #endregion kw:branch-actions
           machineLoad: visible.machineLoad ? (
             <ThreadDetailsMachineLoad environmentId={props.environmentId} />
           ) : null,
@@ -325,6 +335,13 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         return (
           <>
             <div className="group/details-items">
+              {/* #region kw:thread-goal */}
+              <ThreadDetailsGoal
+                threadRef={activeThreadRef}
+                isServerThread={props.isServerThread && !props.draftId}
+                density={density}
+              />
+              {/* #endregion kw:thread-goal */}
               <ThreadDetailsBlocks order={order} blocks={blocks} density={density} />
 
               {/* Shown only when no section above has content, so an emptied card can be refilled. */}

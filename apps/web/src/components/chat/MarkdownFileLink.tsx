@@ -36,6 +36,9 @@ interface MarkdownFileLinkProps {
   targetPath: string;
   iconPath: string;
   isAppBundle?: boolean;
+  // #region kw:html-system-browser
+  primaryOpensExternally?: boolean;
+  // #endregion kw:html-system-browser
   workspaceRelativePath: string | null;
   panelPath: string | null;
   line?: number | undefined;
@@ -65,6 +68,9 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   targetPath,
   iconPath,
   isAppBundle = false,
+  // #region kw:html-system-browser
+  primaryOpensExternally = false,
+  // #endregion kw:html-system-browser
   workspaceRelativePath,
   panelPath,
   line,
@@ -366,7 +372,9 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (onOpen && shouldOpenMarkdownFileLinkInEditor(event)) {
+        // #region kw:html-system-browser
+        if (onOpen && (primaryOpensExternally || shouldOpenMarkdownFileLinkInEditor(event))) {
+          // #endregion kw:html-system-browser
           handleOpenInEditor();
           return;
         }
@@ -448,6 +456,9 @@ function areMarkdownFileLinkPropsEqual(
     previous.theme === next.theme &&
     previous.threadRef === next.threadRef &&
     previous.isAppBundle === next.isAppBundle &&
+    // #region kw:html-system-browser
+    previous.primaryOpensExternally === next.primaryOpensExternally &&
+    // #endregion kw:html-system-browser
     previous.onOpen === next.onOpen &&
     previous.onOpenInPanel === next.onOpenInPanel &&
     previous.openInEditorMenuLabel === next.openInEditorMenuLabel &&

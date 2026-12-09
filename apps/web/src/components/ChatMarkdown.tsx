@@ -1054,6 +1054,14 @@ function useChatMarkdownState(
       isClientHost &&
       canOperateHost &&
       availableEditors.includes("file-manager");
+    // #region kw:html-system-browser
+    const opensInSystemBrowser =
+      environmentId !== null &&
+      isClientHost &&
+      canOperateHost &&
+      availableEditors.includes("file-manager") &&
+      /\.html?$/i.test(fileLinkMeta.filePath);
+    // #endregion kw:html-system-browser
     const mediaPath = mediaSource ?? fileLinkMeta.filePath;
     const canPreviewMedia =
       mediaMimeTypeFromExtension(
@@ -1074,6 +1082,9 @@ function useChatMarkdownState(
             : fileLinkMeta.filePath
         }
         isAppBundle={isAppBundle}
+        // #region kw:html-system-browser
+        primaryOpensExternally={opensInSystemBrowser}
+        // #endregion kw:html-system-browser
         workspaceRelativePath={fileLinkMeta.workspaceRelativePath}
         panelPath={isAppBundle ? null : panelPath}
         line={fileLinkMeta.line}
@@ -1090,8 +1101,9 @@ function useChatMarkdownState(
         copyMarkdown={copyMarkdown}
         theme={resolvedTheme}
         threadRef={threadRef}
+        // #region kw:html-system-browser
         onOpen={
-          canOpenApp
+          canOpenApp || opensInSystemBrowser
             ? async () =>
                 openInEditor({
                   environmentId,
@@ -1104,6 +1116,7 @@ function useChatMarkdownState(
                   )
               : undefined
         }
+        // #endregion kw:html-system-browser
         resolveDragPath={async () =>
           resolvePathLinkTarget((await resolveHostPath()).absolutePath, cwd ?? "")
         }
@@ -1116,7 +1129,15 @@ function useChatMarkdownState(
             ? () => openMarkdownMedia(mediaPath, fileLinkMeta.filePath)
             : undefined
         }
-        openInEditorMenuLabel={canOpenApp ? gt`Open app` : preferredEditorMenuLabel}
+        // #region kw:html-system-browser
+        openInEditorMenuLabel={
+          canOpenApp
+            ? gt`Open app`
+            : opensInSystemBrowser
+              ? gt`Abrir no navegador padrão`
+              : preferredEditorMenuLabel
+        }
+        // #endregion kw:html-system-browser
         onReveal={
           canUseShellActions && revealInFileManagerLabel !== undefined
             ? async () => revealFileInFileManager((await resolveHostPath()).absolutePath)

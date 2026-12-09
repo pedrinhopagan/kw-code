@@ -9,32 +9,31 @@ import {
 } from "./threadDetailsItems";
 
 describe("thread details items", () => {
+  // #region kw:thread-details-layout
   it.each([
     {
       legacy: true,
-      items: { usage: false, repositories: false },
-      usage: false,
-      context: true,
+      items: { tasks: true, repositories: false },
+      tasks: true,
       gitActions: true,
     },
     {
       legacy: false,
-      items: { usage: true, retired: false, gitActions: false },
-      usage: true,
-      context: false,
+      items: { retired: false, gitActions: false },
+      tasks: false,
       gitActions: false,
     },
-  ])("resolves Usage and Context from overrides and the retired Labs flag: %o", (row) => {
+  ])("resolves items from overrides: %o", (row) => {
     const visibility = resolveThreadDetailsVisibility({
       threadDetailsItems: row.items,
       threadDetailsUsageEnabled: row.legacy,
     });
-    expect(visibility.usage).toBe(row.usage);
-    expect(visibility.context).toBe(row.context);
+    expect(visibility.tasks).toBe(row.tasks);
     expect(visibility.servers).toBe(true);
     expect(visibility.gitActions).toBe(row.gitActions);
     expect(visibility.repositories).toBe(false);
   });
+  // #endregion kw:thread-details-layout
 
   it.each([{}, { gitActions: false }])(
     "keeps Repositories where it was when Git actions changes: %o",
@@ -59,8 +58,9 @@ describe("thread details items", () => {
     ).toEqual([
       "relationships",
       "tasks",
-      "usage",
-      "context",
+      // #region kw:branch-actions
+      "branchSync",
+      // #endregion kw:branch-actions
       "machineLoad",
       "environment",
       "openIn",
@@ -75,15 +75,17 @@ describe("thread details items", () => {
 
   it("saves an order equal to the default as empty", () => {
     const order = resolveThreadDetailsOrder({ threadDetailsOrder: [] });
-    const moved = moveThreadDetailsBlock(order, "usage", "environment");
-    expect(moved[0]).toBe("usage");
+    // #region kw:thread-details-layout
+    const moved = moveThreadDetailsBlock(order, "machineLoad", "environment");
+    expect(moved[0]).toBe("machineLoad");
     expect(
       moveThreadDetailsBlock(
         resolveThreadDetailsOrder({ threadDetailsOrder: moved }),
-        "usage",
-        "tasks",
+        "machineLoad",
+        "branchSync",
       ),
     ).toEqual([]);
+    // #endregion kw:thread-details-layout
     expect(moveThreadDetailsBlock(order, "environment", "openIn").slice(0, 2)).toEqual([
       "openIn",
       "environment",

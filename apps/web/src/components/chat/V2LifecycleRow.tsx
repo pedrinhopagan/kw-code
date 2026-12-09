@@ -68,6 +68,12 @@ import { getTriggerDisplayModelName } from "./providerIconUtils";
 import { ProviderInstanceIcon, providerTextColor } from "./ProviderInstanceIcon";
 import { cn } from "~/lib/utils";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
+// #region kw:handoff-model-pick
+import {
+  PickableHandoffEndpoint,
+  useHandoffModelPick,
+} from "~/kw/handoff-model-pick/HandoffModelPick";
+// #endregion kw:handoff-model-pick
 import { subagentResumedSince } from "./V2LifecycleRow.logic";
 import { Button, InlineButton } from "../ui/button";
 import { T3Wordmark } from "../T3Wordmark";
@@ -754,6 +760,21 @@ function HandoffEndpoint(props: {
   const labelColor = providerTextColor(
     entry?.driverKind ?? ProviderDriverKind.make(props.instanceId),
   );
+  // #region kw:handoff-model-pick
+  const pickModel = useHandoffModelPick();
+  if (pickModel !== null && model !== undefined && model.length > 0) {
+    return (
+      <PickableHandoffEndpoint
+        entry={entry}
+        instanceId={props.instanceId}
+        model={model}
+        label={label}
+        showBadge={showBadge}
+        pickModel={pickModel}
+      />
+    );
+  }
+  // #endregion kw:handoff-model-pick
   return (
     <SharedTooltipTrigger
       render={

@@ -1,4 +1,10 @@
 import * as Equal from "effect/Equal";
+// #region kw:imports
+import {
+  compactCommandText,
+  takeCompactWithPromptArm,
+} from "~/kw/compact-with-prompt/compactWithPrompt.logic";
+// #endregion kw:imports
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
@@ -458,6 +464,9 @@ export function useComposerSend(input: ComposerSendInput) {
     },
   ) => {
     e?.preventDefault();
+    // #region kw:compact-with-prompt
+    const compactWithPrompt = takeCompactWithPromptArm(routeThreadKey);
+    // #endregion kw:compact-with-prompt
     // What the user pressed send on; uploads below can take a while, and a redirect must not
     // decline approvals for a draft that changed meanwhile.
     let promptAtSend = detachedOverride ? detachedOverride.prompt : promptRef.current;
@@ -1087,6 +1096,9 @@ export function useComposerSend(input: ComposerSendInput) {
       phase,
       dispatchMode,
       freshContext: freshArm !== undefined,
+      // #region kw:compact-with-prompt
+      forceCompact: compactWithPrompt,
+      // #endregion kw:compact-with-prompt
     });
     if (missingWorktreeBaseBranch) {
       setThreadError(
@@ -1584,9 +1596,13 @@ export function useComposerSend(input: ComposerSendInput) {
           message: {
             messageId: newMessageId(),
             role: "user",
-            text: "/compact",
+            // #region kw:compact-with-prompt
+            text: compactWithPrompt
+              ? compactCommandText(promptForSend, ctxSelectedProvider)
+              : "/compact",
             attachments: [],
-            idleCompaction: "onReturn",
+            ...(compactWithPrompt ? {} : { idleCompaction: "onReturn" as const }),
+            // #endregion kw:compact-with-prompt
           },
           modelSelection: ctxSelectedModelSelection,
           runtimeMode,

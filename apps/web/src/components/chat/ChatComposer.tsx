@@ -222,6 +222,20 @@ import {
 import { rememberCopiedComposerAttachments } from "~/lib/copiedComposerAttachments";
 import { useThreadContextDrop, threadContextDropTargetProps } from "./threadContextDrag";
 import { droppedThreadContextRecord } from "./threadContextDrop.logic";
+// #region kw:imports
+import type { ThreadContextDropRef } from "./threadContextDrop.logic";
+import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import { ComposerThreadTagPicker } from "~/kw/thread-tagger/ComposerThreadTagPicker";
+import { ComposerContextMeter } from "~/kw/context-meter/ComposerContextMeter";
+import { useContextCapacity } from "~/kw/context-meter/contextCapacity";
+import { ComposerCompactButton } from "~/kw/compact-with-prompt/ComposerCompactButton";
+import {
+  armCompactWithPrompt,
+  compactAcceptsFocus,
+  disarmCompactWithPrompt,
+  isCompactWithPromptShortcut,
+} from "~/kw/compact-with-prompt/compactWithPrompt.logic";
+// #endregion kw:imports
 import { readThreadShell } from "~/state/entities";
 import { useLinkedEnvironments } from "~/state/peerLinks";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
@@ -465,6 +479,9 @@ export interface ChatComposerProps {
   canSteer: boolean;
   bannerItems: readonly ComposerBannerStackItem[];
   resumeCompactionTokens: number | null;
+  // #region kw:context-meter
+  contextWindow?: ContextWindowSnapshot | null;
+  // #endregion kw:context-meter
   keepFullHistory: boolean;
   onToggleKeepFullHistory: () => void;
   onUsageLimitsCommand?: (() => void) | undefined;
@@ -2779,7 +2796,27 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       composerEditorRef.current?.isCaretOnVisualEdge(edge) === true,
   );
 
+  // #region kw:compact-with-prompt
+  const canCompactWithPrompt =
+    !compactThreadUnavailable &&
+    hasMessageToSend &&
+    !activePendingProgress &&
+    !isEditingQueuedMessage;
+  const compactWithPromptAndSend = () => {
+    const threadKey = scopedThreadKey(routeThreadRef);
+    armCompactWithPrompt(threadKey);
+    submitComposer(undefined, "queue");
+    disarmCompactWithPrompt(threadKey);
+  };
+  // #endregion kw:compact-with-prompt
   const onComposerCommandKey = (key: string, event: KeyboardEvent, isTaskItem?: boolean) => {
+    // #region kw:compact-with-prompt
+    if (isCompactWithPromptShortcut(key, event) && !composerMenuOpen && canCompactWithPrompt) {
+      event.preventDefault();
+      if (!isSendBusy && !composerSendHeld) compactWithPromptAndSend();
+      return true;
+    }
+    // #endregion kw:compact-with-prompt
     if (key === "Escape" && composerSendHeld && !event.isComposing) {
       cancelHeldSend();
       return true;
@@ -3655,7 +3692,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     },
   );
 
-  useThreadContextDrop(composerFormRef, environmentId, attachmentTargetKey, (refs, isActive) => {
+  // #region kw:thread-tagger
+  const attachThreadContextRefs = (
+    refs: readonly ThreadContextDropRef[],
+    isActive: () => boolean,
+  ) => {
+    // #endregion kw:thread-tagger
     const records = refs.flatMap((ref) => {
       // The agent reads a linked machine's thread itself, like the `@` picker's; any other
       // machine's comes in as its transcript.
@@ -3703,7 +3745,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     } else {
       addComposerDraftThreadContexts(composerDraftTarget, records);
     }
-  });
+    // #region kw:thread-tagger
+  };
+  useThreadContextDrop(
+    composerFormRef,
+    environmentId,
+    attachmentTargetKey,
+    attachThreadContextRefs,
+  );
+  // #endregion kw:thread-tagger
 
   const onComposerMentionDragLeaveCapture = (event: React.DragEvent<HTMLFormElement>) => {
     if (!dataTransferHasComposerMention(event.dataTransfer.types)) return;
@@ -4168,6 +4218,86 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onRemoveFile={removeComposerFileFromDraft}
       />
     ) : null;
+  // #region kw:composer-footer-layout
+  const taggedThreadKeys = new Set(
+    composerThreadContexts.map((record) => `${record.environmentId}:${record.threadId}`),
+  );
+  const composerThreadTagPicker = canOperateThread ? (
+    <ComposerThreadTagPicker
+      environmentId={environmentId}
+      activeThreadId={activeThreadId}
+      activeProjectId={activeProjectId}
+      taggedThreadKeys={taggedThreadKeys}
+      onTag={(refs) => {
+        const targetKey = attachmentTargetKey;
+        attachThreadContextRefs(refs, () => attachmentTargetKeyRef.current === targetKey);
+      }}
+    />
+  ) : null;
+  const composerCompactButton =
+    !compactThreadUnavailable && !activePendingProgress && !isEditingQueuedMessage ? (
+      <ComposerCompactButton
+        withPrompt={canCompactWithPrompt}
+        acceptsFocus={compactAcceptsFocus(selectedProvider)}
+        disabled={
+          canCompactWithPrompt
+            ? isSendBusy || composerSendHeld
+            : compactDisabled || phase === "running" || isSendBusy || !activeThreadId
+        }
+        onClick={canCompactWithPrompt ? compactWithPromptAndSend : compactThreadContextStable}
+      />
+    ) : null;
+  const composerSpeechControls = (
+    <>
+      {speechInput.available ? (
+        <>
+          <ComposerSpeechRecordingPill
+            state={speechInput.state}
+            progress={null}
+            finishShortcutLabel={dictationShortcutLabel}
+            cancelShortcutLabel="Esc"
+            level={speechInput.level}
+            recordingStartedAt={speechInput.recordingStartedAt}
+            disabled={dictationDisabled}
+            onStart={() => void speechInput.start()}
+            onStop={() => void speechInput.stop()}
+            onCancel={() => speechInput.cancel()}
+            onSkipPostProcessing={() => speechInput.skipPostProcessing()}
+          />
+          <ComposerSpeechButton
+            state={speechInput.state}
+            shortcutLabel={dictationShortcutLabel}
+            disabled={dictationDisabled}
+            onStart={() => void speechInput.start()}
+          />
+        </>
+      ) : null}
+      <VoiceInputSetup
+        environmentId={speechInput.transcriptionEnvironmentId}
+        open={speechInput.setup.open}
+        step={speechInput.setup.step}
+        status={speechInput.status}
+        model={speechInput.setup.model}
+        language={speechInput.setup.language}
+        downloading={speechInput.setup.downloading}
+        error={speechInput.setup.error}
+        onOpenChange={speechInput.setup.setOpen}
+        onRetryCatalog={speechInput.setup.retryCatalog}
+        onDownload={() => void speechInput.setup.download()}
+        onCancelDownload={() => void speechInput.setup.cancelDownload()}
+        onStartRecording={() => void speechInput.setup.startRecording()}
+      />
+    </>
+  );
+  // #endregion kw:composer-footer-layout
+  // #region kw:context-meter
+  const contextCapacity = useContextCapacity({
+    instanceId: selectedInstanceId,
+    models: selectedProviderModels,
+    selection: selectedModelSelection,
+    observedMaxTokens: props.contextWindow?.maxTokens ?? null,
+  });
+  // #endregion kw:context-meter
   const composerAttachButton = showComposerAttachAction ? (
     <ComposerAttachButton
       onOpenPicker={() => composerAttachInputRef.current?.click()}
@@ -4626,29 +4756,64 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 data-chat-composer-footer="true"
                 className={cn(
                   "flex min-w-0 flex-nowrap items-center overflow-visible px-2 pb-2",
+                  // #region kw:composer-footer-layout
+                  "relative",
+                  // #endregion kw:composer-footer-layout
                   pendingUserInputs.length > 0 && "pt-2",
                   showMobilePendingAnswerActions &&
                     speechInput.state.phase === "idle" &&
                     "hidden sm:flex",
                 )}
               >
-                {composerAttachButton && !dictationTakesFooter ? (
-                  <div className="me-2">{composerAttachButton}</div>
-                ) : null}
+                {/* #region kw:composer-footer-layout */}
+                {dictationTakesFooter ? null : (
+                  <div
+                    className={cn(
+                      "flex min-w-0 items-center gap-0.5",
+                      isComposerPrimaryActionsCompact ? "me-2 shrink-0" : "flex-1",
+                    )}
+                  >
+                    {composerAttachButton}
+                    {composerThreadTagPicker}
+                    {composerSpeechControls}
+                    {composerCompactButton}
+                  </div>
+                )}
+                {/* #endregion kw:composer-footer-layout */}
                 <div
                   data-chat-composer-actions="right"
                   data-chat-composer-transition-actions="true"
                   data-chat-composer-primary-actions-compact={
                     isComposerPrimaryActionsCompact ? "true" : "false"
                   }
-                  className="flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-2"
+                  // #region kw:composer-footer-layout
+                  className={cn(
+                    "flex min-w-0 flex-nowrap items-center justify-end gap-2",
+                    (isComposerPrimaryActionsCompact || dictationTakesFooter) && "flex-1",
+                  )}
+                  // #endregion kw:composer-footer-layout
                 >
+                  {/* #region kw:context-meter */}
+                  {!isComposerPrimaryActionsCompact && !dictationTakesFooter ? (
+                    <div className="flex min-w-0 shrink items-center ps-2">
+                      <ComposerContextMeter
+                        usage={props.contextWindow ?? null}
+                        capacity={contextCapacity}
+                      />
+                    </div>
+                  ) : null}
+                  {/* #endregion kw:context-meter */}
                   <div
                     ref={attachExpandedComposerControls}
                     data-chat-composer-controls="footer"
                     data-chat-composer-footer-controls="true"
                     className={cn(
-                      "relative flex min-w-0 flex-1 items-center justify-end gap-0.5",
+                      // #region kw:composer-footer-layout
+                      "relative flex min-w-0 items-center gap-0.5",
+                      isComposerPrimaryActionsCompact
+                        ? "flex-1 justify-end"
+                        : "ps-1.5 before:absolute before:start-0 before:top-1/2 before:h-4 before:w-px before:-translate-y-1/2 before:bg-border",
+                      // #endregion kw:composer-footer-layout
                       dictationTakesFooter && "hidden",
                     )}
                   >
@@ -4685,44 +4850,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     keepFullHistory={props.keepFullHistory}
                     onToggleKeepFullHistory={props.onToggleKeepFullHistory}
                   >
-                    {speechInput.available ? (
-                      <>
-                        <ComposerSpeechRecordingPill
-                          state={speechInput.state}
-                          progress={null}
-                          finishShortcutLabel={dictationShortcutLabel}
-                          cancelShortcutLabel="Esc"
-                          level={speechInput.level}
-                          recordingStartedAt={speechInput.recordingStartedAt}
-                          disabled={dictationDisabled}
-                          onStart={() => void speechInput.start()}
-                          onStop={() => void speechInput.stop()}
-                          onCancel={() => speechInput.cancel()}
-                          onSkipPostProcessing={() => speechInput.skipPostProcessing()}
-                        />
-                        <ComposerSpeechButton
-                          state={speechInput.state}
-                          shortcutLabel={dictationShortcutLabel}
-                          disabled={dictationDisabled}
-                          onStart={() => void speechInput.start()}
-                        />
-                      </>
-                    ) : null}
-                    <VoiceInputSetup
-                      environmentId={speechInput.transcriptionEnvironmentId}
-                      open={speechInput.setup.open}
-                      step={speechInput.setup.step}
-                      status={speechInput.status}
-                      model={speechInput.setup.model}
-                      language={speechInput.setup.language}
-                      downloading={speechInput.setup.downloading}
-                      error={speechInput.setup.error}
-                      onOpenChange={speechInput.setup.setOpen}
-                      onRetryCatalog={speechInput.setup.retryCatalog}
-                      onDownload={() => void speechInput.setup.download()}
-                      onCancelDownload={() => void speechInput.setup.cancelDownload()}
-                      onStartRecording={() => void speechInput.setup.startRecording()}
-                    />
+                    {/* #region kw:composer-footer-layout */}
+                    {dictationTakesFooter ? composerSpeechControls : null}
+                    {/* #endregion kw:composer-footer-layout */}
                   </ComposerFooterPrimaryActions>
                 </div>
               </div>

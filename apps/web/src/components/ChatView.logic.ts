@@ -1497,6 +1497,9 @@ export function planComposerTurn(input: {
   readonly dispatchMode: ComposerDispatchMode;
   /** The turn starts a new provider session, so it neither compacts first nor steers. */
   readonly freshContext: boolean;
+  // #region kw:compact-with-prompt
+  readonly forceCompact?: boolean;
+  // #endregion kw:compact-with-prompt
 }) {
   const isFirstMessage =
     !input.sendQueuesBehindSetup && (!input.isServerThread || input.activeMessageCount === 0);
@@ -1505,11 +1508,14 @@ export function planComposerTurn(input: {
   // A stale Claude session compacts before this message so the turn does not re-read the
   // old history. The message queues behind the /compact run, since steering into it is
   // rejected.
+  // #region kw:compact-with-prompt
   const compactBeforeSend =
-    !input.freshContext &&
-    input.resumeCompactionTokens !== null &&
-    !input.keepFullHistory &&
-    !COMPACT_COMMAND_PATTERN.test(input.messageText);
+    (input.forceCompact === true && !input.freshContext) ||
+    (!input.freshContext &&
+      input.resumeCompactionTokens !== null &&
+      !input.keepFullHistory &&
+      !COMPACT_COMMAND_PATTERN.test(input.messageText));
+  // #endregion kw:compact-with-prompt
   const dispatchMode =
     input.freshContext && (input.dispatchMode === "steer" || input.dispatchMode === "restart")
       ? "queue"

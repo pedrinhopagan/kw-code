@@ -319,6 +319,9 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
         );
       }
     }
+    // #region kw:branch-actions
+    return targetTerminalId;
+    // #endregion kw:branch-actions
   };
   const runProjectScriptStable = useStableCallback(runProjectScript);
 

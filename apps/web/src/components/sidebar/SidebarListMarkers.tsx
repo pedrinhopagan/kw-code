@@ -145,3 +145,7 @@ export function SidebarSectionHeader(props: {
     </SortableSidebarMarker>
   );
 }
+
+// #region kw:sidebar-project-clusters
+export { SortableSidebarMarker };
+// #endregion kw:sidebar-project-clusters

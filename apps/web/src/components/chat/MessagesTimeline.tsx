@@ -149,6 +149,9 @@ import {
   SentMessageTimelineRow,
   McpAppTimelineRow,
 } from "./TimelineAssistantRows";
+// #region kw:imports
+import { AssistantChoiceChips } from "~/kw/assistant-choices/AssistantChoiceChips";
+// #endregion kw:imports
 import { V2EventTimelineRow } from "./TimelineV2EventRow";
 import { startTimelinePositionRestore } from "./useTimelinePositionRestore";
 import {
@@ -1655,6 +1658,27 @@ const ConversationTimeline = memo(function ConversationTimeline({
       status={footerStatus}
     >
       {gapControls(null)}
+      {/* #region kw:assistant-choices */}
+      <AssistantChoiceChips
+        timelineEntries={timelineEntries}
+        routeThreadKey={routeThreadKey}
+        threadRef={citationThreadRef}
+        enabled={
+          canOperateThread &&
+          announceTurnStatus &&
+          !isWorking &&
+          !runlessWorkActive &&
+          !syncing &&
+          !isCompacting &&
+          !isRevertingCheckpoint &&
+          !isPreparingWorktree &&
+          awaitingUser === null &&
+          !gapSeamsByRow.has(null) &&
+          unmatchedPendingApprovals.length === 0
+        }
+        onSendMessage={onSendAppMessage}
+      />
+      {/* #endregion kw:assistant-choices */}
       {footer}
       {unmatchedPendingApprovals.length > 0 ? (
         <TimelineRowCtx value={sharedState}>

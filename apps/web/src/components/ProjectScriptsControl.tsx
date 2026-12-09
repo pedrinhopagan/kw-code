@@ -1,6 +1,9 @@
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
+// #region kw:imports
+import { PanelScriptsList } from "~/kw/panel-scripts/PanelScriptsList";
+// #endregion kw:imports
 import {
   AuthSettingsWriteScope,
   type EnvironmentId,
@@ -321,7 +324,18 @@ export default function ProjectScriptsControl({
             </MenuItem>
           )}
         </>
+      ) : // #region kw:panel-scripts
+      isPanel && (scripts.length > 0 || importableScripts.length > 0) ? (
+        <PanelScriptsList
+          scripts={scripts}
+          importableScripts={importableScripts}
+          onRunScript={onRunScript}
+          onEditScript={openEditDialog}
+          onImportScript={(fileScript) => void importFileScript(fileScript)}
+          onAddScript={openAddDialog}
+        />
       ) : primaryScript ? (
+        // #endregion kw:panel-scripts
         <ActionGroup
           role="group"
           aria-label={gt`Project scripts`}
