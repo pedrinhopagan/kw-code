@@ -256,6 +256,7 @@ import { ProjectFavicon } from "./ProjectFavicon";
 // #region kw:imports
 import {
   clusterRowsByProject,
+  clusteredProjects,
   isProjectClusterMarker,
   projectClusterId,
   projectClusterMembers,
@@ -263,12 +264,17 @@ import {
 } from "~/kw/sidebar-project-clusters/projectClusters.logic";
 import {
   CLUSTER_BULK_IDS,
+  type ClusterMove,
   clusterBulkExtras,
+  clusterMoveMenuItems,
   isClusterBulkId,
+  projectClusterMoveOf,
   runClusterBulkAction,
+  runClusterMove,
 } from "~/kw/sidebar-project-clusters/clusterBulkActions";
 import { SidebarProjectCluster } from "~/kw/sidebar-project-clusters/SidebarProjectCluster";
 import { useCollapsedProjectClusters } from "~/kw/sidebar-project-clusters/useCollapsedProjectClusters";
+import { useProjectClusterOrder } from "~/kw/sidebar-project-clusters/useProjectClusterOrder";
 import { SidebarIconDock } from "~/kw/sidebar-icon-dock/SidebarIconDock";
 import { pointerOverIconDock, useProjectDock } from "~/kw/sidebar-icon-dock/useProjectDock";
 // #endregion kw:imports
@@ -1515,6 +1521,29 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       projects: logicalProjectKeys,
       settledThreads,
     });
+  // #region kw:sidebar-project-clusters
+  const projectClusterOrder = useProjectClusterOrder({
+    clustered:
+      projectFolders !== null
+        ? []
+        : [
+            ...new Set(
+              (["active", "working"] as const).flatMap((section) =>
+                clusteredProjects({
+                  list: section === "active" ? activeThreads : workingThreads,
+                  section,
+                  isOutlined: (key) => outlines.has(key),
+                  projectOf,
+                }),
+              ),
+            ),
+          ],
+    open:
+      scopedProjectKeys === null
+        ? new Set([...activeThreads, ...workingThreads].map(projectOf))
+        : null,
+  });
+  // #endregion kw:sidebar-project-clusters
   // Ranked across environments as the palette ranks them, so one
   // environment's list does not sit above another's better matches; rows
   // lock in place once multi-environment responses settle or the user navigates.
@@ -2304,6 +2333,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             rowsOf,
             collapsedIds: projectClusters.collapsedIds,
             routeRowThreadKey,
+            ...(section === "active" || section === "working"
+              ? { rankOf: projectClusterOrder.rankOf }
+              : {}),
           });
     };
     // #endregion kw:sidebar-project-clusters
@@ -2798,6 +2830,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       position: { x: number; y: number },
       source: ContextMenuSource,
       clusterThreadKeys?: readonly string[],
+      clusterMove?: ClusterMove,
     ) => {
       // #endregion kw:sidebar-project-clusters
       const api = readLocalApi();
@@ -2867,6 +2900,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const clicked = await settlePromise(() =>
         api.contextMenu.show(
           [
+            // #region kw:sidebar-project-clusters
+            ...clusterMoveMenuItems(clusterMove, {
+              up: gt`Mover grupo para cima`,
+              down: gt`Mover grupo para baixo`,
+            }),
+            // #endregion kw:sidebar-project-clusters
             ...(groups
               ? buildGroupMenuItems({
                   grouped: selectedThreads.some((thread) => thread.group),
@@ -2969,6 +3008,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
       if (clicked._tag === "Failure" || clicked.value === null) return;
       // #region kw:sidebar-project-clusters
+      if (clusterMove && runClusterMove(clusterMove, clicked.value)) return;
       if (clusterExtras && isClusterBulkId(clicked.value)) {
         await runClusterBulkAction({
           action: clicked.value,
@@ -4281,6 +4321,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 position,
                                 source,
                                 cluster.threads.map(threadShellKey),
+                                projectClusterMoveOf(sidebarListItems, marker, (delta) =>
+                                  projectClusterOrder.move(
+                                    sidebarListItems,
+                                    projectClusterId(marker),
+                                    delta,
+                                  ),
+                                ),
                               )
                             }
                           />,

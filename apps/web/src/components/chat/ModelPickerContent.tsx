@@ -74,6 +74,9 @@ import {
   type ProviderInstanceEntry,
 } from "../../providerInstances";
 import { providerModelKey, sortProviderModelItems } from "../../modelOrdering";
+// #region kw:imports
+import { useProviderOrder } from "~/kw/provider-order/useProviderOrder";
+// #endregion kw:imports
 import { hasRuntimeModelCatalog } from "../../providerModels";
 
 type ModelPickerItem = {
@@ -379,13 +382,19 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     searchInputRef,
     keybindings: providedKeybindings,
     modelOptionsByInstance,
-    instanceEntries,
+    // #region kw:provider-order
+    instanceEntries: unorderedInstanceEntries,
+    // #endregion kw:provider-order
     getModelDisabledReason,
     onInstanceModelChange,
     onToggleModel,
     onRequestClose,
     onOpenProviderSetup,
   } = props;
+  // #region kw:provider-order
+  const providerOrder = useProviderOrder();
+  const instanceEntries = providerOrder.sort(unorderedInstanceEntries);
+  // #endregion kw:provider-order
   const [searchQuery, setSearchQuery] = useState("");
   const modelListRef = useRef<LegendListRef | null>(null);
   const pickerContentRef = useRef<HTMLDivElement>(null);
@@ -985,6 +994,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             onFocusSearch={focusSearchInput}
             instanceEntries={sidebarInstanceEntries}
             showFavorites
+            // #region kw:provider-order
+            {...(isLocked ? {} : { onReorderInstances: providerOrder.move })}
+            // #endregion kw:provider-order
             {...(props.onAddProvider ? { onAddProvider: props.onAddProvider } : {})}
             {...(selectableUnavailableInstanceIds ? { selectableUnavailableInstanceIds } : {})}
             {...(lockedDisabledInstanceIds

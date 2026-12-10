@@ -39,6 +39,31 @@ export function threadProjectKey(
 export const threadKeyOf = (thread: EnvironmentThreadShell) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 
+function clusterMembersByProject(input: {
+  list: readonly EnvironmentThreadShell[];
+  isOutlined: (threadKey: string) => boolean;
+  projectOf: (thread: EnvironmentThreadShell) => string;
+}): Map<string, EnvironmentThreadShell[]> {
+  const members = new Map<string, EnvironmentThreadShell[]>();
+  for (const thread of input.list) {
+    if (input.isOutlined(threadKeyOf(thread))) continue;
+    const project = input.projectOf(thread);
+    members.set(project, [...(members.get(project) ?? []), thread]);
+  }
+  return members;
+}
+
+export function clusteredProjects(input: {
+  list: readonly EnvironmentThreadShell[];
+  section: SidebarSection;
+  isOutlined: (threadKey: string) => boolean;
+  projectOf: (thread: EnvironmentThreadShell) => string;
+}): string[] {
+  return [...clusterMembersByProject(input)].flatMap(([project, members]) =>
+    members.length < minProjectClusterThreads(input.section) ? [] : [project],
+  );
+}
+
 export function clusterRowsByProject(input: {
   list: readonly EnvironmentThreadShell[];
   section: SidebarSection;
@@ -47,30 +72,30 @@ export function clusterRowsByProject(input: {
   rowsOf: (list: readonly EnvironmentThreadShell[], section: SidebarSection) => SidebarListItem[];
   collapsedIds: ReadonlyArray<string>;
   routeRowThreadKey: string | null;
+  rankOf?: (project: string) => number;
 }): SidebarListItem[] {
-  const { list, section, projectOf } = input;
-  const members = new Map<string, EnvironmentThreadShell[]>();
+  const { list, section, projectOf, rankOf } = input;
+  const members = clusterMembersByProject(input);
+  const clusters: { project: string; rows: SidebarListItem[] }[] = [];
+  const loose: SidebarListItem[] = [];
   for (const thread of list) {
-    if (input.isOutlined(threadKeyOf(thread))) continue;
-    const project = projectOf(thread);
-    members.set(project, [...(members.get(project) ?? []), thread]);
-  }
-  const listed = new Set<string>();
-  return list.flatMap((thread): SidebarListItem[] => {
     const key = threadKeyOf(thread);
-    if (input.isOutlined(key)) return input.rowsOf([thread], section);
+    if (input.isOutlined(key)) {
+      loose.push(...input.rowsOf([thread], section));
+      continue;
+    }
     const project = projectOf(thread);
     const cluster = members.get(project)!;
     if (cluster.length < minProjectClusterThreads(section)) {
-      return [{ kind: "thread", key, section }];
+      loose.push({ kind: "thread", key, section });
+      continue;
     }
-    if (listed.has(project)) return [];
-    listed.add(project);
+    if (cluster[0] !== thread) continue;
     const clusterId = `${section}:${project}`;
     const hidden =
       isProjectClusterCollapsed(input.collapsedIds, clusterId) &&
       !cluster.some((member) => threadKeyOf(member) === input.routeRowThreadKey);
-    return [
+    const rows: SidebarListItem[] = [
       { kind: "marker", marker: `${PROJECT_MARKER_PREFIX}${clusterId}` },
       ...cluster.map((member): SidebarListItem => ({
         kind: "thread",
@@ -79,7 +104,58 @@ export function clusterRowsByProject(input: {
         ...(hidden ? { hidden: true as const } : {}),
       })),
     ];
-  });
+    if (rankOf) clusters.push({ project, rows });
+    else loose.push(...rows);
+  }
+  if (!rankOf) return loose;
+  const ranked = clusters
+    .map((cluster, index) => ({ ...cluster, rank: rankOf(cluster.project), index }))
+    .sort((left, right) => left.rank - right.rank || left.index - right.index);
+  return [...ranked.flatMap((cluster) => cluster.rows), ...loose];
+}
+
+export function nextProjectClusterOrder(input: {
+  order: ReadonlyArray<string>;
+  clustered: ReadonlyArray<string>;
+  ended: ReadonlyArray<string>;
+}): ReadonlyArray<string> {
+  const kept = input.order.filter((project) => !input.ended.includes(project));
+  const added = input.clustered.filter((project) => !kept.includes(project));
+  return kept.length === input.order.length && added.length === 0
+    ? input.order
+    : [...kept, ...added];
+}
+
+export function sectionProjectClusters(
+  items: readonly SidebarListItem[],
+  clusterId: string,
+): { project: string; shown: string[] } {
+  const section = clusterId.slice(0, clusterId.indexOf(":") + 1);
+  return {
+    project: clusterId.slice(section.length),
+    shown: items.flatMap((item) =>
+      item.kind === "marker" &&
+      isProjectClusterMarker(item.marker) &&
+      projectClusterId(item.marker).startsWith(section)
+        ? [projectClusterId(item.marker).slice(section.length)]
+        : [],
+    ),
+  };
+}
+
+export function moveProjectCluster(input: {
+  order: ReadonlyArray<string>;
+  items: readonly SidebarListItem[];
+  clusterId: string;
+  delta: -1 | 1;
+}): ReadonlyArray<string> {
+  const { project, shown } = sectionProjectClusters(input.items, input.clusterId);
+  const index = shown.indexOf(project);
+  const neighbor = index < 0 ? undefined : shown[index + input.delta];
+  if (neighbor === undefined) return input.order;
+  return input.order.map((entry) =>
+    entry === project ? neighbor : entry === neighbor ? project : entry,
+  );
 }
 
 export function projectClusterMembers(input: {

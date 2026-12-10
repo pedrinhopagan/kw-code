@@ -12,6 +12,9 @@ import {
   shouldShowInstanceBadge,
   type ProviderInstanceEntry,
 } from "../../providerInstances";
+// #region kw:imports
+import { SortableProviderRail } from "~/kw/provider-order/SortableProviderRail";
+// #endregion kw:imports
 
 function describeUnavailableInstance(
   entry: ProviderInstanceEntry,
@@ -149,6 +152,13 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
   getDisabledInstanceTooltip?: (entry: ProviderInstanceEntry) => string;
   /** Pins an Add provider action under the scrolling provider list. */
   onAddProvider?: () => void;
+  // #region kw:provider-order
+  onReorderInstances?: (
+    visibleIds: ReadonlyArray<string>,
+    activeId: string,
+    overId: string,
+  ) => void;
+  // #endregion kw:provider-order
 }) {
   const m = useMessages();
   const showFavorites = props.showFavorites ?? true;
@@ -230,21 +240,31 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
             </>
           ) : null}
 
-          {props.instanceEntries.map((entry) => (
-            <ModelPickerSidebarItem
-              key={entry.instanceId}
-              entry={entry}
-              instanceEntries={props.instanceEntries}
-              selected={props.selectedInstanceId === entry.instanceId}
-              hovered={hoveredInstanceId === entry.instanceId}
-              disabledInstanceIds={props.disabledInstanceIds}
-              selectableUnavailableInstanceIds={props.selectableUnavailableInstanceIds}
-              getDisabledInstanceTooltip={props.getDisabledInstanceTooltip}
-              messageResolver={m}
-              onSelectInstance={props.onSelectInstance}
-              setHoveredInstanceId={setHoveredInstanceId}
-            />
-          ))}
+          {/* #region kw:provider-order */}
+          <SortableProviderRail
+            ids={props.instanceEntries.map((entry) => entry.instanceId)}
+            onReorder={props.onReorderInstances}
+            renderItem={(id) => {
+              const entry = props.instanceEntries.find((candidate) => candidate.instanceId === id);
+              if (!entry) return null;
+              return (
+                <ModelPickerSidebarItem
+                  key={entry.instanceId}
+                  entry={entry}
+                  instanceEntries={props.instanceEntries}
+                  selected={props.selectedInstanceId === entry.instanceId}
+                  hovered={hoveredInstanceId === entry.instanceId}
+                  disabledInstanceIds={props.disabledInstanceIds}
+                  selectableUnavailableInstanceIds={props.selectableUnavailableInstanceIds}
+                  getDisabledInstanceTooltip={props.getDisabledInstanceTooltip}
+                  messageResolver={m}
+                  onSelectInstance={props.onSelectInstance}
+                  setHoveredInstanceId={setHoveredInstanceId}
+                />
+              );
+            }}
+          />
+          {/* #endregion kw:provider-order */}
         </div>
       </div>
       {props.onAddProvider ? (
