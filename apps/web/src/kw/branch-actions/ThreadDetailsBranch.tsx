@@ -34,11 +34,9 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import {
   BRANCH_REFS_CACHE_LIMIT,
   applyBaseOverride,
-  buildBranchAgentPrompt,
   buildBranchBaseOptions,
   resolveBranchActionNeeds,
   findCurrentVcsRef,
-  formatUpstreamLabel,
   resolveBranchStateSummary,
   resolveThreadBranchBase,
   type BranchAgentAction,
@@ -297,23 +295,11 @@ export function ThreadDetailsBranch({
 
   const runBranchAgent = (action: BranchAgentAction) => {
     if (baseBranch === null || resolvedBranch === null) return;
-    const context = {
-      action,
-      cwd: gitCwd,
-      branch: resolvedBranch,
-      baseBranch,
-      baseSource: base.baseSource,
-      summary,
-      status,
-      upstreamLabel: formatUpstreamLabel(currentRef?.upstreamRef),
-      pullRequestUrl: openPr === null ? null : (displayedPr.currentLink?.url ?? null),
-    };
     onRunBranchAgent?.({
       action,
       branch: resolvedBranch,
       baseBranch,
-      prompt: buildBranchAgentPrompt(context, "fast"),
-      conflictPrompt: buildBranchAgentPrompt(context, "conflict"),
+      pullRequestUrl: openPr === null ? null : (displayedPr.currentLink?.url ?? null),
     });
   };
 
@@ -356,7 +342,7 @@ export function ThreadDetailsBranch({
                 onClick={() => runBranchAgent("pull-base")}
                 detail={
                   disabledReason ??
-                  gt`Um Codex rápido traz ${{ base: baseBranch }} para esta branch no terminal, sem passar pela conversa.`
+                  gt`Traz ${{ base: baseBranch }} para esta branch com git no terminal; o Codex só entra se houver conflito.`
                 }
                 title={gt`Pull de ${{ base: baseBranch }}`}
               />
@@ -369,7 +355,7 @@ export function ThreadDetailsBranch({
                 onClick={() => runBranchAgent("push-base")}
                 detail={
                   disabledReason ??
-                  gt`Um Codex rápido faz commit, atualiza e integra em ${{ base: baseBranch }}. Se der certo, encerra a thread e avisa.`
+                  gt`Faz commit, atualiza e integra em ${{ base: baseBranch }} com git; o Codex só escreve a mensagem do commit e resolve conflitos. Se der certo, encerra a thread e avisa.`
                 }
                 title={gt`Push para ${{ base: baseBranch }}`}
               />

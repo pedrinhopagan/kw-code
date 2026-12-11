@@ -101,7 +101,7 @@ function normalizePullRequestBaseRef(raw: string | null | undefined): string | n
   return trimmed;
 }
 
-export function formatUpstreamLabel(upstreamRef: string | undefined): string | null {
+function formatUpstreamLabel(upstreamRef: string | undefined): string | null {
   const trimmed = upstreamRef?.trim() ?? "";
   if (trimmed.length === 0) return null;
   if (trimmed.startsWith("refs/remotes/")) {
@@ -458,21 +458,14 @@ export interface BranchAgentRequest {
   readonly action: BranchAgentAction;
   readonly branch: string;
   readonly baseBranch: string;
-  readonly prompt: string;
-  readonly conflictPrompt: string;
+  readonly pullRequestUrl: string | null;
 }
 
-export type BranchAgentRole = "fast" | "conflict";
+const COMMIT_MESSAGE_RULES =
+  "Escreva a mensagem de commit do diff recebido no padrão dos commits recentes do repositório. Responda só com a mensagem, sem cercas de código, sem comentários e sem coautoria.";
 
-const BRANCH_AGENT_PROMPT_ENV = "T3_BRANCH_AGENT_PROMPT";
-
-const BRANCH_AGENT_CONFLICT_PROMPT_ENV = "T3_BRANCH_AGENT_CONFLICT_PROMPT";
-
-const BRANCH_AGENT_RESULT_OK = "RESULTADO: OK";
-
-const BRANCH_AGENT_RESULT_CONFLICT = "RESULTADO: CONFLITO";
-
-const BRANCH_AGENT_CODEX = "codex exec -s danger-full-access --ephemeral -c service_tier=default";
+const CONFLICT_RULES =
+  "Resolva cada conflito pela intenção dos dois lados: antes de editar um arquivo, leia o que cada lado mudou nele desde o ancestral comum (git log -p de cada lado, só para esse arquivo). Não junte os dois lados às cegas nem duplique lógica. Depois rode git add nesses arquivos e conclua com git commit --no-edit. Não faça push, não troque de branch e não use reset --hard. Se algum conflito não tiver resolução segura, rode git merge --abort e explique o motivo em uma linha.";
 
 export function branchAgentCommand(action: BranchAgentAction): string {
   return `${action === "push-base" ? "exec " : ""}sh -c "$T3_BRANCH_AGENT_SCRIPT"`;
@@ -480,144 +473,13 @@ export function branchAgentCommand(action: BranchAgentAction): string {
 
 export function branchAgentEnv(request: BranchAgentRequest): Record<string, string> {
   return {
-    [BRANCH_AGENT_PROMPT_ENV]: request.prompt,
-    [BRANCH_AGENT_CONFLICT_PROMPT_ENV]: request.conflictPrompt,
-    T3_BRANCH_AGENT_SCRIPT: branchAgentScript({
-      fastAgent: `${BRANCH_AGENT_CODEX} -m gpt-6.1-terra -c model_reasoning_effort=low`,
-      conflictAgent: `${BRANCH_AGENT_CODEX} -m gpt-6.2-sol`,
-      promptEnv: BRANCH_AGENT_PROMPT_ENV,
-      conflictPromptEnv: BRANCH_AGENT_CONFLICT_PROMPT_ENV,
-      resultOk: BRANCH_AGENT_RESULT_OK,
-      resultConflict: BRANCH_AGENT_RESULT_CONFLICT,
-      severeConflictFiles: 3,
-      severeConflictBlocks: 8,
-    }),
+    T3_BRANCH_AGENT_SCRIPT: branchAgentScript({ severeConflictFiles: 3, severeConflictBlocks: 8 }),
+    T3_BRANCH_AGENT_COMMIT_RULES: COMMIT_MESSAGE_RULES,
+    T3_BRANCH_AGENT_CONFLICT_RULES: CONFLICT_RULES,
     ...branchAgentAnimationEnv(),
     T3_BRANCH_AGENT_ACTION: request.action,
     T3_BRANCH_AGENT_BRANCH: request.branch,
     T3_BRANCH_AGENT_BASE: request.baseBranch,
+    T3_BRANCH_AGENT_PR_URL: request.pullRequestUrl ?? "",
   };
-}
-
-export interface BranchAgentContext {
-  readonly action: BranchAgentAction;
-  readonly cwd: string;
-  readonly branch: string;
-  readonly baseBranch: string;
-  readonly baseSource: ThreadBranchBaseSource | null;
-  readonly summary: BranchStateSummary | null;
-  readonly status: VcsStatusResult | null;
-  readonly upstreamLabel: string | null;
-  readonly pullRequestUrl: string | null;
-}
-
-function describeBaseSource(source: ThreadBranchBaseSource | null): string {
-  if (source === "pr") return "base do PR aberto";
-  if (source === "default") return "branch padrão do repositório";
-  if (source === "manual") return "escolhida pelo usuário";
-  return "inferida do histórico";
-}
-
-function describeBaseDistance(summary: BranchStateSummary | null, base: string): string {
-  if (summary === null) return `distância até ${base} desconhecida`;
-  const behind =
-    summary.behindBase !== null
-      ? `${summary.behindBase} commits atrás`
-      : summary.behindBaseUnknownCount
-        ? "atrás (quantidade desconhecida)"
-        : summary.hasKnownBehindBase
-          ? "nada atrás"
-          : "não sei se está atrás";
-  const ahead =
-    summary.aheadBase !== null ? `${summary.aheadBase} commits à frente` : "nenhum commit à frente";
-  return `${behind}, ${ahead}`;
-}
-
-function describeWorkingTree(status: VcsStatusResult | null): string {
-  if (status === null) return "desconhecidas";
-  if (!status.hasWorkingTreeChanges) return "nenhuma";
-  const tree = status.workingTree;
-  const count = tree.fileCount ?? tree.files.length;
-  return `${count} arquivos (+${tree.insertions} -${tree.deletions})`;
-}
-
-function branchAgentState(context: BranchAgentContext): ReadonlyArray<string> {
-  const { summary, baseBranch: base } = context;
-  const lines = [
-    `- Pasta: ${context.cwd}`,
-    `- Branch atual: ${context.branch} (upstream: ${context.upstreamLabel ?? "nenhum"})`,
-    `- Base: ${base} (${describeBaseSource(context.baseSource)})`,
-    `- Em relação a ${base}: ${describeBaseDistance(summary, base)}`,
-    `- Alterações não commitadas: ${describeWorkingTree(context.status)}`,
-  ];
-  if (summary !== null && (summary.remoteAhead > 0 || summary.remoteBehind > 0)) {
-    lines.push(
-      `- Em relação ao upstream: ${summary.remoteAhead} à frente, ${summary.remoteBehind} atrás`,
-    );
-  }
-  if (summary?.conflicting) lines.push(`- O PR aponta conflito com ${base}`);
-  if (context.pullRequestUrl !== null) lines.push(`- PR aberto: ${context.pullRequestUrl}`);
-  return lines;
-}
-
-function branchAgentConflictStep(context: BranchAgentContext, role: BranchAgentRole): string {
-  if (role === "conflict") {
-    return "Resolva cada conflito pela intenção dos dois lados: antes de editar um arquivo, leia o que cada lado mudou nele desde o ancestral comum (git log -p de cada lado, só para esse arquivo). Não junte os dois lados às cegas nem duplique lógica. Se algum conflito não tiver resolução segura, aborte a operação e explique o motivo.";
-  }
-  const restore = context.action === "pull-base" ? ", restaure o stash se tiver usado" : "";
-  return `Se aparecer conflito, não tente resolver: aborte a operação (git rebase --abort ou git merge --abort)${restore} e termine com a última linha exatamente "${BRANCH_AGENT_RESULT_CONFLICT}".`;
-}
-
-function branchAgentSteps(
-  context: BranchAgentContext,
-  role: BranchAgentRole,
-): ReadonlyArray<string> {
-  const base = context.baseBranch;
-  const update = [
-    `Rode git fetch e traga ${base} para esta branch (origin/${base} se existir, senão ${base} local), com merge ou rebase conforme a convenção do repositório (AGENTS.md, CLAUDE.md, histórico).`,
-    branchAgentConflictStep(context, role),
-    "Se o repositório tiver build ou typecheck, confirme que passa depois da atualização; se não tiver, siga sem validar.",
-  ];
-  if (context.action === "pull-base") {
-    return [
-      "Não descarte nem commite as alterações não commitadas; se elas impedirem a atualização, use git stash e restaure no fim.",
-      ...update,
-      "Não faça push.",
-    ];
-  }
-  return [
-    "Faça commit das alterações pendentes com mensagem no padrão do repositório, autoria pela configuração do git e sem coautoria de IA.",
-    ...update,
-    context.pullRequestUrl !== null
-      ? `Faça push desta branch e o merge do PR aberto em ${base}.`
-      : `Integre esta branch em ${base} seguindo a convenção do repositório e faça push. ${base} pode estar em uso em outra worktree: não troque de branch aqui; com a branch atualizada, prefira git push origin HEAD:${base}.`,
-    `A última linha da resposta deve ser exatamente "${BRANCH_AGENT_RESULT_OK}" se o trabalho chegou a ${base} no remoto${role === "fast" ? `, "${BRANCH_AGENT_RESULT_CONFLICT}" se parou por conflito,` : ","} ou "RESULTADO: ERRO" seguido do motivo em poucas palavras.`,
-  ];
-}
-
-export function buildBranchAgentPrompt(context: BranchAgentContext, role: BranchAgentRole): string {
-  const request =
-    context.action === "pull-base"
-      ? `Atualizar a branch ${context.branch} com ${context.baseBranch}.`
-      : `Levar o trabalho da branch ${context.branch} para ${context.baseBranch}.`;
-  const steps = branchAgentSteps(context, role).map((step, index) => `${index + 1}. ${step}`);
-  const state =
-    role === "conflict"
-      ? [
-          ...branchAgentState(context),
-          `- Uma tentativa anterior parou por conflito com ${context.baseBranch} e abortou sem resolver`,
-        ]
-      : branchAgentState(context);
-  return [
-    `Você é um operador de git ${role === "fast" ? "rápido" : "cuidadoso"} trabalhando no repositório desta pasta. Execute o pedido sem pedir confirmação, com o mínimo de comandos. Nunca use push --force, reset --hard nem apague branches. No fim, responda em português com até 3 linhas: o que fez e o estado final da branch.`,
-    "",
-    "## Situação da branch",
-    ...state,
-    "",
-    "## Pedido",
-    request,
-    "",
-    "## Passos",
-    ...steps,
-  ].join("\n");
 }

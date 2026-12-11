@@ -40,7 +40,7 @@ if push:
     ]
     RULES = [
         (5, ("git push", "gh pr merge", "-> ")),
-        (4, ("tsc", "typecheck", "vp build", "vp lint", "npm run build", "vitest", "pytest")),
+        (4, ("validar", "tsc", "typecheck", "vp build", "vp lint", "npm run build", "vitest", "pytest")),
         (3, ("git merge", "git rebase", "fast-forward", "auto-merging")),
         (2, ("git fetch", "from origin", "unpacking objects")),
         (1, ("git commit", "create mode")),
@@ -59,7 +59,7 @@ else:
     ]
     RULES = [
         (4, ("stash pop", "already up to date", "atualizada")),
-        (3, ("tsc", "typecheck", "vp build", "vp lint", "npm run build", "vitest", "pytest")),
+        (3, ("validar", "tsc", "typecheck", "vp build", "vp lint", "npm run build", "vitest", "pytest")),
         (2, ("git merge", "git rebase", "fast-forward", "auto-merging", "git pull")),
         (1, ("git fetch", "from origin", "unpacking objects")),
         (0, ("git stash", "git status", "git diff")),
@@ -561,7 +561,7 @@ def frame(t, done=None):
             px += len(nm) + 2
 
     if done is None:
-        ft = short(last_line or "aguardando comando do codex…", max(8, W - 7))
+        ft = short(last_line or "aguardando git…", max(8, W - 7))
         c.put(yf, 2, f" {ft} ", MUTED)
     elif is_ok:
         c.put(yf, 2, f" ✔ Concluído em {clk} ", OK, None, True)
@@ -620,12 +620,6 @@ export function branchAgentAnimationEnv(): Record<string, string> {
 }
 
 export interface BranchAgentScriptConfig {
-  readonly fastAgent: string;
-  readonly conflictAgent: string;
-  readonly promptEnv: string;
-  readonly conflictPromptEnv: string;
-  readonly resultOk: string;
-  readonly resultConflict: string;
   readonly severeConflictFiles: number;
   readonly severeConflictBlocks: number;
 }
@@ -634,28 +628,89 @@ export function branchAgentScript(config: BranchAgentScriptConfig): string {
   const chunkArgs = animationChunkKeys()
     .map((key) => `"$${key}"`)
     .join(" ");
-  return [
-    `log=$(mktemp); out=$(mktemp); mark=$(mktemp)`,
-    `(`,
-    `  ${config.fastAgent} -o "$out" "$${config.promptEnv}" < /dev/null > "$log" 2>&1; rc=$?`,
-    `  if [ "$rc" = 0 ] && tail -n 1 "$out" | grep -q "^${config.resultConflict}"; then`,
-    `    ref="origin/$T3_BRANCH_AGENT_BASE"; git rev-parse -q --verify "$ref" > /dev/null || ref="$T3_BRANCH_AGENT_BASE"`,
-    `    tree=$(git merge-tree --write-tree --name-only --no-messages HEAD "$ref" 2> /dev/null)`,
-    `    files=$(printf '%s\\n' "$tree" | tail -n +2 | grep -c .)`,
-    `    blocks=$(git grep -c -e '^<<<<<<< ' "$(printf '%s\\n' "$tree" | head -n 1)" 2> /dev/null | awk -F: '{ s += $NF } END { print s + 0 }')`,
-    `    effort=medium; if [ "$files" -gt ${config.severeConflictFiles} ] || [ "$blocks" -gt ${config.severeConflictBlocks} ]; then effort=high; fi`,
-    `    echo "conflito em $files arquivos e $blocks blocos: resolvendo com esforço $effort" >> "$log"`,
-    `    ${config.conflictAgent} -c model_reasoning_effort="$effort" -o "$out" "$${config.conflictPromptEnv}" < /dev/null >> "$log" 2>&1; rc=$?`,
-    `  fi`,
-    `  if [ "$rc" = 0 ] && [ "$T3_BRANCH_AGENT_ACTION" = push-base ]; then tail -n 1 "$out" | grep -q "^${config.resultOk}" || rc=1; fi`,
-    `  echo "$rc" > "$mark"`,
-    `) &`,
-    `if command -v python3 > /dev/null 2>&1; then printf '%s' ${chunkArgs} | python3 - "$mark" "$T3_BRANCH_AGENT_ACTION" "$T3_BRANCH_AGENT_BRANCH" "$T3_BRANCH_AGENT_BASE" "$log"; fi`,
-    `wait`,
-    `code=$(cat "$mark"); [ -n "$code" ] || code=1`,
-    `printf '\\n'; cat "$out"`,
-    `if [ "$code" != 0 ]; then printf '\\n\\033[2m--- log ---\\033[0m\\n'; tail -n 30 "$log"; fi`,
-    `rm -f "$log" "$out" "$mark"`,
-    `exit "$code"`,
-  ].join("\n");
+  return String.raw`log=$(mktemp); out=$(mktemp); mark=$(mktemp); work=$(mktemp -d)
+(
+  (
+    base=$T3_BRANCH_AGENT_BASE; branch=$T3_BRANCH_AGENT_BRANCH; pr=$T3_BRANCH_AGENT_PR_URL
+    push=0; [ "$T3_BRANCH_AGENT_ACTION" = push-base ] && push=1
+    run() { printf '$ %s\n' "$*" >> "$log"; "$@" >> "$log" 2>&1; }
+    fail() { printf 'Erro: %s\n' "$*" >> "$out"; exit 1; }
+    agent() { codex exec --ephemeral --ignore-user-config -c service_tier=default "$@" >> "$log" 2>&1; }
+    [ "$(git branch --show-current)" = "$branch" ] || fail "a branch atual não é $branch"
+    if [ "$push" = 1 ] && [ -n "$(git status --porcelain)" ]; then
+      run git add -A || fail "git add falhou"
+      printf '%s\n' "$T3_BRANCH_AGENT_COMMIT_RULES" > "$work/rules.md"
+      {
+        echo "## Commits recentes"; git log -n 10 --format=%s
+        echo; echo "## Arquivos"; git diff --cached --stat
+        echo; echo "## Diff"; git diff --cached | head -c 15000
+      } > "$work/prompt.md"
+      echo "$ codex: mensagem de commit" >> "$log"
+      agent -s read-only --skip-git-repo-check -C "$work" -m gpt-6-luna -c model_reasoning_effort=low -c model_instructions_file="$work/rules.md" -c project_doc_max_bytes=0 -o "$work/msg" - < "$work/prompt.md" || fail "o Codex não escreveu a mensagem de commit"
+      grep -v "^$(printf '\140\140\140')" "$work/msg" > "$work/commit-msg"
+      [ -s "$work/commit-msg" ] || fail "mensagem de commit vazia"
+      run git commit -q -F "$work/commit-msg" || fail "git commit falhou"
+    fi
+    remote=$(git config --get "branch.$base.remote")
+    [ "$remote" = . ] && remote=
+    if [ -z "$remote" ] && git rev-parse -q --verify "refs/remotes/origin/$base" > /dev/null; then remote=origin; fi
+    ref=$base
+    if [ -n "$remote" ]; then run git fetch "$remote" || fail "git fetch falhou"; ref=$remote/$base; fi
+    git rev-parse -q --verify "$ref^{commit}" > /dev/null || fail "base $ref não encontrada"
+    merged=0
+    if ! git merge-base --is-ancestor "$ref" HEAD; then
+      merged=1
+      if [ "$push" = 1 ]; then set -- --no-edit; else set -- --autostash --no-edit; fi
+      if ! run git merge "$@" "$ref"; then
+        files=$(git diff --name-only --diff-filter=U)
+        [ -n "$files" ] || fail "git merge falhou"
+        nfiles=$(printf '%s\n' "$files" | grep -c .)
+        blocks=$(printf '%s\n' "$files" | while IFS= read -r f; do grep -c '^<<<<<<< ' -- "$f"; done | awk '{ s += $1 } END { print s + 0 }')
+        effort=medium
+        if [ "$nfiles" -gt ${config.severeConflictFiles} ] || [ "$blocks" -gt ${config.severeConflictBlocks} ]; then effort=high; fi
+        echo "conflito em $nfiles arquivos e $blocks blocos: Codex resolvendo com esforço $effort" >> "$log"
+        {
+          echo "O git merge de $ref na branch $branch parou com conflito nestes arquivos:"
+          printf '%s\n\n' "$files"
+          printf '%s\n' "$T3_BRANCH_AGENT_CONFLICT_RULES"
+        } > "$work/conflict.md"
+        agent -s danger-full-access -m gpt-6.2-sol -c model_reasoning_effort="$effort" -o "$work/conflict-out" - < "$work/conflict.md"
+        cat "$work/conflict-out" >> "$out" 2> /dev/null
+        if git rev-parse -q --verify MERGE_HEAD > /dev/null; then fail "conflito não resolvido"; fi
+        git merge-base --is-ancestor "$ref" HEAD || fail "o merge com $base foi abortado"
+      fi
+    fi
+    check=$(git config --get kw.validate)
+    if [ "$merged" = 1 ] && [ -n "$check" ]; then
+      echo "$ validar: $check" >> "$log"
+      sh -c "$check" >> "$log" 2>&1 || fail "validação falhou: $check"
+    fi
+    if [ "$push" = 0 ]; then
+      echo "$branch atualizada com $ref." >> "$out"
+    elif [ -n "$pr" ]; then
+      run git push "$(git config --get "branch.$branch.remote" || echo origin)" HEAD || fail "git push falhou"
+      run gh pr merge --merge "$pr" || fail "gh pr merge falhou"
+      echo "PR de $branch mergeado em $base." >> "$out"
+    elif [ -n "$remote" ]; then
+      run git push "$remote" "HEAD:$base" || fail "push para $ref recusado"
+      echo "$branch enviada para $ref." >> "$out"
+    else
+      wt=$(git worktree list --porcelain | awk -v b="branch refs/heads/$base" '/^worktree /{ w = substr($0, 10) } $0 == b { print w }')
+      if [ -n "$wt" ]; then
+        run git -C "$wt" merge --ff-only "$(git rev-parse HEAD)" || fail "não consegui avançar $base em $wt"
+      else
+        run git fetch . "HEAD:$base" || fail "não consegui avançar $base"
+      fi
+      echo "$branch integrada em $base (local, sem remoto)." >> "$out"
+    fi
+  )
+  echo "$?" > "$mark"
+) &
+if command -v python3 > /dev/null 2>&1; then printf '%s' ${chunkArgs} | python3 - "$mark" "$T3_BRANCH_AGENT_ACTION" "$T3_BRANCH_AGENT_BRANCH" "$T3_BRANCH_AGENT_BASE" "$log"; fi
+wait
+code=$(cat "$mark"); [ -n "$code" ] || code=1
+printf '\n'; cat "$out"
+if [ "$code" != 0 ]; then printf '\n\033[2m--- log ---\033[0m\n'; tail -n 30 "$log"; fi
+rm -rf "$log" "$out" "$mark" "$work"
+exit "$code"`;
 }
