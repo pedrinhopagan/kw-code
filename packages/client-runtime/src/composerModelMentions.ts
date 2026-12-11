@@ -13,6 +13,31 @@ function mentionSearchQueries(query: string): ReadonlyArray<string> {
   return unhyphenated === spaced ? [spaced] : [spaced, unhyphenated];
 }
 
+// Every word must start a word of the model's names. Fuzzy hits would push files out of the `@` menu.
+function filterByWordPrefixes<T>(
+  candidates: ReadonlyArray<T>,
+  words: string,
+  toSearchable: (candidate: T) => ModelPickerSearchableModel,
+): T[] {
+  const tokens = words
+    .split(/\s+/u)
+    .map((token) => new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}])${escapeRegExp(token)}`, "u"));
+  return candidates.filter((candidate) => {
+    const model = toSearchable(candidate);
+    const haystack = [
+      model.name,
+      model.shortName,
+      model.subProvider,
+      model.driverKind,
+      model.providerDisplayName,
+    ]
+      .join(" ")
+      .toLowerCase()
+      .normalize("NFC");
+    return tokens.every((token) => token.test(haystack));
+  });
+}
+
 /** Returns the models matching an `@` mention, best first. A bare `@` matches none. */
 export function rankComposerModelMentions<T>(
   candidates: ReadonlyArray<T>,
@@ -20,28 +45,24 @@ export function rankComposerModelMentions<T>(
   toSearchable: (candidate: T) => ModelPickerSearchableModel,
 ): T[] {
   for (const words of mentionSearchQueries(query)) {
-    // Every word must start a word of the model's names. Fuzzy hits would push files out of the `@` menu.
-    const tokens = words
-      .split(/\s+/u)
-      .map((token) => new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}])${escapeRegExp(token)}`, "u"));
-    const literal = candidates.filter((candidate) => {
-      const model = toSearchable(candidate);
-      const haystack = [
-        model.name,
-        model.shortName,
-        model.subProvider,
-        model.driverKind,
-        model.providerDisplayName,
-      ]
-        .join(" ")
-        .toLowerCase()
-        .normalize("NFC");
-      return tokens.every((token) => token.test(haystack));
-    });
+    const literal = filterByWordPrefixes(candidates, words, toSearchable);
     const ranked = rankModelPickerSearch(literal, words, toSearchable);
     if (ranked.length > 0) return ranked.slice(0, COMPOSER_MODEL_MENTION_LIMIT);
   }
   return [];
+}
+
+export function filterComposerModelMentions<T>(
+  candidates: ReadonlyArray<T>,
+  query: string,
+  toSearchable: (candidate: T) => ModelPickerSearchableModel,
+): T[] {
+  const words = query.toLowerCase().normalize("NFC").replace(/[:/]+/gu, " ").trim();
+  if (words.length === 0) return [...candidates];
+  const literal = filterByWordPrefixes(candidates, words, toSearchable);
+  if (literal.length > 0) return literal;
+  const unhyphenated = words.replace(/-+/gu, " ").trim();
+  return unhyphenated === words ? [] : filterByWordPrefixes(candidates, unhyphenated, toSearchable);
 }
 
 /** Prompt text naming a provider instance and model for the agent. No `@`, which the editor would turn into a file chip. */

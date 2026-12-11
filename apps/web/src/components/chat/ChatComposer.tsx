@@ -66,6 +66,11 @@ import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { formatComposerModelMention } from "@t3tools/client-runtime/composer-model-mentions";
+import {
+  composerModelEffortDescriptor,
+  formatComposerModelEffortMention,
+  formatComposerModelEffortPrefix,
+} from "./composerModelMentions";
 import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
@@ -1269,6 +1274,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ),
     );
   }
+
+  const readModelMentionSource = useStableCallback(() => ({
+    instanceEntries: providerInstanceEntries,
+    modelOptionsByInstance,
+  }));
 
   const selectedModelForPickerWithCustomFallback = (() => {
     const currentOptions = modelOptionsByInstance.get(selectedInstanceId) ?? [];
@@ -2520,6 +2530,26 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         addComposerDraftThreadContexts(attachmentDraftTarget, [record], {
           appendReference: false,
         });
+        setComposerHighlightedItemId(null);
+      }
+      return;
+    }
+    if ((item.type === "model" || item.type === "model-effort") && trigger.kind === "model") {
+      const effort = item.type === "model-effort" ? item.effort : null;
+      const replacement =
+        effort === null &&
+        composerModelEffortDescriptor(providerInstanceEntries, item.instanceId, item.model) !== null
+          ? formatComposerModelEffortPrefix(item.instanceId, item.model)
+          : formatComposerModelEffortMention(item.instanceId, item.model, effort);
+      const replacementRangeEnd = extendReplacementRangeForTrailingSpace(
+        snapshot.value,
+        trigger.rangeEnd,
+        replacement,
+      );
+      const applied = applyPromptReplacement(trigger.rangeStart, replacementRangeEnd, replacement, {
+        expectedText: snapshot.value.slice(trigger.rangeStart, replacementRangeEnd),
+      });
+      if (applied) {
         setComposerHighlightedItemId(null);
       }
       return;
@@ -4769,7 +4799,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onPreviewFileIdChange={setPreviewFileId}
                   />
                 ) : null}
-                <ComposerContextActionsContext value={composerContextActions}>
+                <ComposerContextActionsContext
+                  value={{ ...composerContextActions, readModelMentionSource }}
+                >
                   <ComposerPromptEditor
                     draftKey={composerDraftTargetKey}
                     answeringQuestion={activePendingProgress !== null}

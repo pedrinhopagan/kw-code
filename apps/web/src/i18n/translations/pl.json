@@ -11100,7 +11100,6 @@
   "6be60e9733a1cef6": "Usuń z ulubionych",
   "3cd02de4e4cc8443": "Dodaj do ulubionych",
   "5c07d8f2e865bc06": "Niedostępne",
-  "d0caab10e0d663f5": ["Model ", ["label"]],
   "fb5da2e7b41533ea": ["Skonfiguruj ", ["provider"]],
   "b89a621d9a9fe022": "Otwórz konfigurację dostawcy",
   "d410bd202b803e05": "Ulubione",
@@ -24894,5 +24893,11 @@
   "2c3e0ec0fbb00819": "Kopiuj SHA commita",
   "a045b52b2f442f74": "Skopiowano SHA commita",
   "04e228d8ab05eeb2": "Nie udało się skopiować SHA commita",
-  "10f133661b6c6ca9": "Kopiuj link: Prawy panel lub wątek"
+  "10f133661b6c6ca9": "Kopiuj link: Prawy panel lub wątek",
+  "54ead94857ad52ea": "Brak pasującego modelu.",
+  "17d92bc7d0d96b75": "Zmień konto",
+  "4dd0ee6dfdf759be": "Zmień model",
+  "66e5380c7f054087": "Zmień wysiłek",
+  "deff339a4ae961f7": ["Model ", ["label"], ", ", ["effort"], ", ", ["account"]],
+  "066e4986aa7326e1": ["Model ", ["label"], ", ", ["account"]]
 }

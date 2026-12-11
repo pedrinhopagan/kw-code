@@ -1,4 +1,7 @@
-import { collectComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
+import {
+  collectComposerModelMentions,
+  type ComposerModelMentionOccurrence,
+} from "@t3tools/client-runtime/composer-model-mentions";
 import type { AssistantCitation } from "@t3tools/contracts";
 import { collectAssistantCitations } from "@t3tools/shared/assistantCitations";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
@@ -28,6 +31,7 @@ export type ComposerPromptSegment =
       type: "model";
       instanceId: string;
       model: string;
+      effort: string | null;
       source: string;
     }
   | {
@@ -84,11 +88,20 @@ function forEachMentionMatch(
   });
 }
 
+const MODEL_EFFORT_SUFFIX = /^ effort:([A-Za-z0-9_-]+)(?=\s)/u;
+
+function withEffort(text: string, mention: ComposerModelMentionOccurrence) {
+  const match = MODEL_EFFORT_SUFFIX.exec(text.slice(mention.end));
+  if (!match) return { ...mention, effort: null };
+  const end = mention.end + match[0].length;
+  return { ...mention, effort: match[1]!, end, source: text.slice(mention.start, end) };
+}
+
 // Like `$skill`, a typed reference waits for whitespace so `gpt-6` cannot chip while typing `gpt-6.1`.
 function collectModelTokens(text: string, inlineTokens: ReadonlyArray<ComposerInlineToken>) {
-  const mentions = collectComposerModelMentions(text).filter((mention) =>
-    /\s/.test(text[mention.end] ?? ""),
-  );
+  const mentions = collectComposerModelMentions(text)
+    .filter((mention) => /\s/.test(text[mention.end] ?? ""))
+    .map((mention) => withEffort(text, mention));
   if (mentions.length === 0) return [];
   const taken = [...inlineTokens, ...composerMathRanges(text, markdownMathRanges)];
   return mentions
@@ -160,6 +173,7 @@ function splitPromptTextIntoComposerSegments(text: string): ComposerPromptSegmen
         type: "model",
         instanceId: match.instanceId,
         model: match.model,
+        effort: match.effort,
         source: match.source,
       });
     } else {

@@ -845,7 +845,12 @@ function atomJsonForSegment(
     if (!chips.model(segment.instanceId, segment.model)) return null;
     return {
       type: "composer-model",
-      attrs: { instanceId: segment.instanceId, model: segment.model, source: segment.source },
+      attrs: {
+        instanceId: segment.instanceId,
+        model: segment.model,
+        effort: segment.effort,
+        source: segment.source,
+      },
     };
   }
   if (segment.type === "citation") {
@@ -1897,6 +1902,48 @@ export function skillChipReplacements(
       from,
       to: from + segment.source.length,
       node: type.create(atom.attrs, null, doc.nodeAt(from)?.marks),
+    });
+  }
+  return replacements.sort((left, right) => right.from - left.from);
+}
+
+export function typedModelChipReplacements(
+  doc: ProseMirrorNode,
+  isKnownModel: IsKnownModel,
+): SkillChipReplacement[] {
+  const type = doc.type.schema.nodes["composer-model"];
+  const map = serializeEditorDoc(doc);
+  if (!type || !map.value.includes("model:")) return [];
+  const replacements: SkillChipReplacement[] = [];
+  let end = 0;
+  for (const segment of splitPromptIntoComposerSegments(map.value)) {
+    const start = end;
+    end += segment.type === "text" ? segment.text.length : segment.source.length;
+    if (segment.type !== "model" || !isKnownModel(segment.instanceId, segment.model)) continue;
+    const from = flatToPm(map, markdownToFlat(map, start));
+    const to = flatToPm(map, markdownToFlat(map, end));
+    const existing = doc.nodeAt(from);
+    if (existing?.type === type && existing.attrs.source === segment.source) continue;
+    const $from = doc.resolve(from);
+    if (!$from.sameParent(doc.resolve(to)) || $from.parent.type.spec.code) continue;
+    let plain = true;
+    doc.nodesBetween(from, to, (node) => {
+      if (node.isInline && !node.isText && node.type !== type) plain = false;
+    });
+    if (!plain) continue;
+    replacements.push({
+      from,
+      to,
+      node: type.create(
+        {
+          instanceId: segment.instanceId,
+          model: segment.model,
+          effort: segment.effort,
+          source: segment.source,
+        },
+        null,
+        existing?.marks,
+      ),
     });
   }
   return replacements.sort((left, right) => right.from - left.from);

@@ -18,6 +18,7 @@ import {
 import {
   BlocksIcon,
   FolderIcon,
+  GaugeIcon,
   MessagesSquareIcon,
   PackageIcon,
   SettingsIcon,
@@ -36,6 +37,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { EffortGlyph } from "./EffortGlyph";
 import { ComposerBanner } from "./ComposerBanner";
 import { resolvePullRequestState } from "../pullRequest/pullRequestPresentation";
 
@@ -99,6 +101,20 @@ export type ComposerCommandItem =
       type: "model";
       instanceId: ProviderInstanceId;
       model: string;
+      driverKind: ProviderDriverKind;
+      providerDisplayName: string;
+      acpRegistryAgentId: string | undefined;
+      acpRegistryIconUrl: string | undefined;
+      label: string;
+      description: string;
+    }
+  | {
+      id: string;
+      type: "model-effort";
+      instanceId: ProviderInstanceId;
+      model: string;
+      effort: string;
+      effortGlyph: { readonly count: number; readonly filled: number } | null;
       driverKind: ProviderDriverKind;
       providerDisplayName: string;
       acpRegistryAgentId: string | undefined;
@@ -357,6 +373,19 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           className="size-4 shrink-0 text-secondary-label"
         />
       ) : null}
+      {props.item.type === "model-effort" ? (
+        <span aria-hidden="true" className="flex w-6 shrink-0 justify-center text-secondary-label">
+          {props.item.effortGlyph ? (
+            <EffortGlyph
+              count={props.item.effortGlyph.count}
+              filled={props.item.effortGlyph.filled}
+              size="xs"
+            />
+          ) : (
+            <GaugeIcon className="size-4" />
+          )}
+        </span>
+      ) : null}
       {props.item.type === "model" ? (
         <ProviderInstanceIcon
           driverKind={props.item.driverKind}
@@ -420,6 +449,7 @@ const LISTBOX_LABEL_BY_TRIGGER: Record<ComposerTriggerKind, string> = {
   "pull-request": msg("Pull requests"),
   "slash-command": msg("Commands"),
   skill: msg("Skills"),
+  model: msg("Models"),
 };
 
 const SKILL_SOURCE_ICON_BY_KIND: Record<ProviderSkillSourceKind, LucideIcon> = {

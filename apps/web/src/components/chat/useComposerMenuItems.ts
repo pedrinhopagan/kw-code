@@ -50,7 +50,7 @@ import {
   rankPullRequestMatches,
 } from "../pullRequest/pullRequestList.logic";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";
-import { matchComposerModelItems } from "./composerModelMentions";
+import { matchComposerModelEffortItems, matchComposerModelItems } from "./composerModelMentions";
 import type { ModelEsque } from "./providerIconUtils";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import {
@@ -63,7 +63,7 @@ const COMPOSER_PULL_REQUEST_RESULT_LIMIT = 12;
 const EMPTY_PULL_REQUEST_LIST_TARGETS: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>> =
   [];
 
-/** Builds the @, /, $ and # suggestion lists, running the searches each trigger needs. */
+/** Builds the @, /, $, # and % suggestion lists, running the searches each trigger needs. */
 export function useComposerMenuItems({
   composerTrigger,
   environmentId,
@@ -342,6 +342,13 @@ export function useComposerMenuItems({
       );
       return searchSlashCommandItems(slashCommandItems, query);
     }
+    if (composerTrigger.kind === "model") {
+      return matchComposerModelEffortItems({
+        instanceEntries: modelMentions.instanceEntries,
+        modelOptionsByInstance: modelMentions.modelOptionsByInstance,
+        query: composerTrigger.query,
+      });
+    }
     if (composerTrigger.kind === "skill") {
       return searchProviderSkills(selectedProviderSkills, composerTrigger.query).map((skill) => ({
         id: `skill:${selectedProvider}:${skill.name}`,
@@ -440,6 +447,9 @@ export function useComposerMenuItems({
   const emptyState = (() => {
     if (composerTriggerKind === "skill") {
       return gt`No skills found. Try / to browse provider commands.`;
+    }
+    if (composerTriggerKind === "model") {
+      return gt`No matching model.`;
     }
     if (composerTriggerKind === "pull-request") {
       if (pullRequestProjectId === null || pullRequestRepository === null) {

@@ -10186,7 +10186,6 @@
   "6be60e9733a1cef6": "Retirer des favoris",
   "3cd02de4e4cc8443": "Ajouter aux favoris",
   "5c07d8f2e865bc06": "Indisponible",
-  "d0caab10e0d663f5": ["Modèle ", ["label"]],
   "fb5da2e7b41533ea": ["Configurer ", ["provider"]],
   "b89a621d9a9fe022": "Ouvrir la configuration du fournisseur",
   "d410bd202b803e05": "Favoris",
@@ -23367,5 +23366,11 @@
   "2c3e0ec0fbb00819": "Copier le SHA du commit",
   "a045b52b2f442f74": "SHA du commit copié",
   "04e228d8ab05eeb2": "Impossible de copier le SHA du commit",
-  "10f133661b6c6ca9": "Copier le lien : Panneau droit ou fil"
+  "10f133661b6c6ca9": "Copier le lien : Panneau droit ou fil",
+  "54ead94857ad52ea": "Aucun modèle correspondant.",
+  "17d92bc7d0d96b75": "Changer de compte",
+  "4dd0ee6dfdf759be": "Changer de modèle",
+  "66e5380c7f054087": "Changer d’effort",
+  "deff339a4ae961f7": ["Modèle ", ["label"], ", ", ["effort"], ", ", ["account"]],
+  "066e4986aa7326e1": ["Modèle ", ["label"], ", ", ["account"]]
 }

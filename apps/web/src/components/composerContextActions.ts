@@ -1,6 +1,8 @@
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { createContext, type MouseEvent } from "react";
 
+import type { ModelMentionSource } from "./chat/composerModelMentions";
+
 export interface ComposerContextActions {
   environmentId: EnvironmentId | null;
   cwd?: string | undefined;
@@ -10,6 +12,7 @@ export interface ComposerContextActions {
   openFile: (fileId: string) => void;
   openMention: (path: string) => void;
   openPullRequest: (event: MouseEvent<HTMLElement>, url: string) => void;
+  readModelMentionSource?: (() => ModelMentionSource) | undefined;
 }
 
 export const ComposerContextActionsContext = createContext<ComposerContextActions>({

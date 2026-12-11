@@ -104,6 +104,7 @@ import {
   serializedMarkdownOffset,
   serializeSelection,
   skillChipReplacements,
+  typedModelChipReplacements,
   splitOrLiftListItem,
   surroundSelectionWithMark,
   stepCaretAcrossStyledEdge,
@@ -142,7 +143,13 @@ import { SkillChipPopover, skillPopoverDescription } from "./chat/SkillInlineTex
 import { AssistantCitationChip } from "./chat/AssistantCitationChip";
 import type { AssistantCitationSpeechTarget } from "./chat/AssistantCitationCommentEditor";
 import { HiddenThreadContext } from "./chat/backgroundThread";
-import { ModelMentionChip, modelMentionKey, modelMentionKeysAtom } from "./chat/ModelMentionChip";
+import {
+  ModelMentionChip,
+  modelMentionKey,
+  modelMentionKeysAtom,
+  type ModelMentionSelection,
+} from "./chat/ModelMentionChip";
+import { formatComposerModelEffortMention } from "./chat/composerModelMentions";
 import { getTimelinePageScrollKey } from "./chat/pageScrollController";
 import { ContextChip } from "./ContextChip";
 import {
@@ -445,21 +452,37 @@ const ComposerSkillExtension = Node.create({
   },
 });
 
-function ComposerModelNodeView({ node }: NodeViewProps) {
+function ComposerModelNodeView({ node, editor, updateAttributes }: NodeViewProps) {
   const actions = use(ComposerContextActionsContext);
+  const effort = node.attrs.effort ? String(node.attrs.effort) : null;
   return (
     <NodeViewWrapper as="span" className={CHIP_NODE_SELECTION_CLASS_NAME}>
       <ModelMentionChip
         environmentId={actions.environmentId}
         instanceId={String(node.attrs.instanceId)}
         model={String(node.attrs.model)}
+        effort={effort}
         source={String(node.attrs.source)}
+        {...(editor.isEditable && actions.readModelMentionSource
+          ? {
+              mentionSource: actions.readModelMentionSource,
+              onChange: (next: ModelMentionSelection) =>
+                updateAttributes({
+                  ...next,
+                  source: formatComposerModelEffortMention(
+                    next.instanceId,
+                    next.model,
+                    next.effort,
+                  ).trimEnd(),
+                }),
+            }
+          : {})}
       />
     </NodeViewWrapper>
   );
 }
 
-/** `model:<instance>/<model>` from the `@` menu; `source` is the exact prompt text. */
+/** `model:<instance>/<model>`, optionally with ` effort:<level>`; `source` is the exact prompt text. */
 const ComposerModelExtension = Node.create({
   name: "composer-model",
   group: "inline",
@@ -470,6 +493,7 @@ const ComposerModelExtension = Node.create({
     return {
       instanceId: { default: "" },
       model: { default: "" },
+      effort: { default: null },
       source: { default: "" },
     };
   },
@@ -480,7 +504,11 @@ const ComposerModelExtension = Node.create({
     return ["span", { "data-composer-model": "", ...HTMLAttributes }];
   },
   addNodeView() {
-    return ReactNodeViewRenderer(ComposerModelNodeView);
+    return ReactNodeViewRenderer(ComposerModelNodeView, {
+      stopEvent: ({ event }) =>
+        event.target instanceof Element &&
+        event.target.closest("[data-model-mention-menu-trigger]") !== null,
+    });
   },
 });
 
@@ -1899,6 +1927,15 @@ function ComposerPromptEditorTiptapInner(
         },
       },
       onUpdate: ({ editor: updated, transaction }) => {
+        if (!literalText && !isHistoryTransaction(transaction) && !updated.view.composing) {
+          const typed = typedModelChipReplacements(updated.state.doc, isKnownModel);
+          if (typed.length > 0) {
+            const tr = updated.state.tr;
+            for (const { from, to, node } of typed) tr.replaceWith(from, to, node);
+            updated.view.dispatch(tr);
+            return;
+          }
+        }
         // Undo can restore a chip for a skill or model the environment no longer offers.
         if (!literalText && isHistoryTransaction(transaction)) {
           const stale = skillChipReplacements(

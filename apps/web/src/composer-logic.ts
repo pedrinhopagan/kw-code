@@ -26,7 +26,7 @@ import {
   type ShortcutMatchContext,
 } from "./keybindings";
 
-export type ComposerTriggerKind = "path" | "pull-request" | "slash-command" | "skill";
+export type ComposerTriggerKind = "path" | "pull-request" | "slash-command" | "skill" | "model";
 export type ComposerSlashCommand = "model" | "side" | "btw" | "clear";
 export type ComposerSubmissionIntent = "foreground" | "background" | "next" | "alternate";
 
@@ -299,6 +299,9 @@ export function detectComposerTrigger(text: string, cursorInput: number): Compos
   if (pullRequestTrigger) return pullRequestTrigger;
   const skillTrigger = detectComposerSkillTrigger(token, tokenStart, cursor);
   if (skillTrigger !== undefined) return skillTrigger;
+  if (token.startsWith("%")) {
+    return { kind: "model", query: token.slice(1), rangeStart: tokenStart, rangeEnd: cursor };
+  }
   if (!token.startsWith("@") || isLineReferenceQuery(token.slice(1))) {
     return null;
   }
