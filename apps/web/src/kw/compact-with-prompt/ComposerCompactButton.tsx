@@ -15,7 +15,7 @@ export function ComposerCompactButton(props: {
       <div>{gt`Compactar e enviar (Ctrl+Enter)`}</div>
       <div className="text-muted-foreground">
         {props.acceptsFocus
-          ? gt`O /compact leva só o texto; a mensagem completa, com imagens, vai na fila.`
+          ? gt`O /compact leva só o texto, com as skills só pelo nome; a mensagem completa, com imagens e skills, vai na fila.`
           : gt`Compacta primeiro e depois envia a mensagem completa.`}
       </div>
     </>

@@ -459,14 +459,20 @@ export interface BranchAgentRequest {
   readonly branch: string;
   readonly baseBranch: string;
   readonly prompt: string;
+  readonly conflictPrompt: string;
 }
 
-export const BRANCH_AGENT_PROMPT_ENV = "T3_BRANCH_AGENT_PROMPT";
+export type BranchAgentRole = "fast" | "conflict";
 
-export const BRANCH_AGENT_RESULT_OK = "RESULTADO: OK";
+const BRANCH_AGENT_PROMPT_ENV = "T3_BRANCH_AGENT_PROMPT";
 
-const BRANCH_AGENT_CODEX =
-  "codex exec -m gpt-6.1-terra -c model_reasoning_effort=medium -c service_tier=fast -s danger-full-access --ephemeral";
+const BRANCH_AGENT_CONFLICT_PROMPT_ENV = "T3_BRANCH_AGENT_CONFLICT_PROMPT";
+
+const BRANCH_AGENT_RESULT_OK = "RESULTADO: OK";
+
+const BRANCH_AGENT_RESULT_CONFLICT = "RESULTADO: CONFLITO";
+
+const BRANCH_AGENT_CODEX = "codex exec -s danger-full-access --ephemeral -c service_tier=default";
 
 export function branchAgentCommand(action: BranchAgentAction): string {
   return `${action === "push-base" ? "exec " : ""}sh -c "$T3_BRANCH_AGENT_SCRIPT"`;
@@ -475,11 +481,17 @@ export function branchAgentCommand(action: BranchAgentAction): string {
 export function branchAgentEnv(request: BranchAgentRequest): Record<string, string> {
   return {
     [BRANCH_AGENT_PROMPT_ENV]: request.prompt,
-    T3_BRANCH_AGENT_SCRIPT: branchAgentScript(
-      BRANCH_AGENT_CODEX,
-      BRANCH_AGENT_PROMPT_ENV,
-      BRANCH_AGENT_RESULT_OK,
-    ),
+    [BRANCH_AGENT_CONFLICT_PROMPT_ENV]: request.conflictPrompt,
+    T3_BRANCH_AGENT_SCRIPT: branchAgentScript({
+      fastAgent: `${BRANCH_AGENT_CODEX} -m gpt-6.1-terra -c model_reasoning_effort=low`,
+      conflictAgent: `${BRANCH_AGENT_CODEX} -m gpt-6.2-sol`,
+      promptEnv: BRANCH_AGENT_PROMPT_ENV,
+      conflictPromptEnv: BRANCH_AGENT_CONFLICT_PROMPT_ENV,
+      resultOk: BRANCH_AGENT_RESULT_OK,
+      resultConflict: BRANCH_AGENT_RESULT_CONFLICT,
+      severeConflictFiles: 3,
+      severeConflictBlocks: 8,
+    }),
     ...branchAgentAnimationEnv(),
     T3_BRANCH_AGENT_ACTION: request.action,
     T3_BRANCH_AGENT_BRANCH: request.branch,
@@ -548,11 +560,22 @@ function branchAgentState(context: BranchAgentContext): ReadonlyArray<string> {
   return lines;
 }
 
-function branchAgentSteps(context: BranchAgentContext): ReadonlyArray<string> {
+function branchAgentConflictStep(context: BranchAgentContext, role: BranchAgentRole): string {
+  if (role === "conflict") {
+    return "Resolva cada conflito pela intenção dos dois lados: antes de editar um arquivo, leia o que cada lado mudou nele desde o ancestral comum (git log -p de cada lado, só para esse arquivo). Não junte os dois lados às cegas nem duplique lógica. Se algum conflito não tiver resolução segura, aborte a operação e explique o motivo.";
+  }
+  const restore = context.action === "pull-base" ? ", restaure o stash se tiver usado" : "";
+  return `Se aparecer conflito, não tente resolver: aborte a operação (git rebase --abort ou git merge --abort)${restore} e termine com a última linha exatamente "${BRANCH_AGENT_RESULT_CONFLICT}".`;
+}
+
+function branchAgentSteps(
+  context: BranchAgentContext,
+  role: BranchAgentRole,
+): ReadonlyArray<string> {
   const base = context.baseBranch;
   const update = [
     `Rode git fetch e traga ${base} para esta branch (origin/${base} se existir, senão ${base} local), com merge ou rebase conforme a convenção do repositório (AGENTS.md, CLAUDE.md, histórico).`,
-    "Resolva conflitos preservando a intenção dos dois lados. Se algum conflito não tiver resolução segura, aborte a operação e explique o motivo.",
+    branchAgentConflictStep(context, role),
     "Se o repositório tiver build ou typecheck, confirme que passa depois da atualização; se não tiver, siga sem validar.",
   ];
   if (context.action === "pull-base") {
@@ -568,21 +591,28 @@ function branchAgentSteps(context: BranchAgentContext): ReadonlyArray<string> {
     context.pullRequestUrl !== null
       ? `Faça push desta branch e o merge do PR aberto em ${base}.`
       : `Integre esta branch em ${base} seguindo a convenção do repositório e faça push. ${base} pode estar em uso em outra worktree: não troque de branch aqui; com a branch atualizada, prefira git push origin HEAD:${base}.`,
-    `A última linha da resposta deve ser exatamente "${BRANCH_AGENT_RESULT_OK}" se o trabalho chegou a ${base} no remoto, ou "RESULTADO: ERRO" seguido do motivo em poucas palavras.`,
+    `A última linha da resposta deve ser exatamente "${BRANCH_AGENT_RESULT_OK}" se o trabalho chegou a ${base} no remoto${role === "fast" ? `, "${BRANCH_AGENT_RESULT_CONFLICT}" se parou por conflito,` : ","} ou "RESULTADO: ERRO" seguido do motivo em poucas palavras.`,
   ];
 }
 
-export function buildBranchAgentPrompt(context: BranchAgentContext): string {
+export function buildBranchAgentPrompt(context: BranchAgentContext, role: BranchAgentRole): string {
   const request =
     context.action === "pull-base"
       ? `Atualizar a branch ${context.branch} com ${context.baseBranch}.`
       : `Levar o trabalho da branch ${context.branch} para ${context.baseBranch}.`;
-  const steps = branchAgentSteps(context).map((step, index) => `${index + 1}. ${step}`);
+  const steps = branchAgentSteps(context, role).map((step, index) => `${index + 1}. ${step}`);
+  const state =
+    role === "conflict"
+      ? [
+          ...branchAgentState(context),
+          `- Uma tentativa anterior parou por conflito com ${context.baseBranch} e abortou sem resolver`,
+        ]
+      : branchAgentState(context);
   return [
-    "Você é um operador de git rápido trabalhando no repositório desta pasta. Execute o pedido sem pedir confirmação, com o mínimo de comandos. Nunca use push --force, reset --hard nem apague branches. No fim, responda em português com até 3 linhas: o que fez e o estado final da branch.",
+    `Você é um operador de git ${role === "fast" ? "rápido" : "cuidadoso"} trabalhando no repositório desta pasta. Execute o pedido sem pedir confirmação, com o mínimo de comandos. Nunca use push --force, reset --hard nem apague branches. No fim, responda em português com até 3 linhas: o que fez e o estado final da branch.`,
     "",
     "## Situação da branch",
-    ...branchAgentState(context),
+    ...state,
     "",
     "## Pedido",
     request,

@@ -1,3 +1,5 @@
+import { SKILL_MENTION_PATTERN } from "@t3tools/shared/composerInlineTokens";
+
 const armedThreadKeys = new Set<string>();
 
 export function armCompactWithPrompt(threadKey: string): void {
@@ -21,6 +23,7 @@ export function compactFocusText(prompt: string): string {
     .replace(CONTEXT_LINK, (_match, bang: string, label: string, _href: string, kind: string) =>
       bang === "!" || DROPPED_KINDS.has(kind) ? "" : label,
     )
+    .replace(SKILL_MENTION_PATTERN, (_match, prefix: string, name: string) => `${prefix}${name}`)
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .replace(/[ \t]{2,}/g, " ")

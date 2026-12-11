@@ -268,7 +268,11 @@ import { SidebarProjectCluster } from "~/kw/sidebar-project-clusters/SidebarProj
 import { useCollapsedProjectClusters } from "~/kw/sidebar-project-clusters/useCollapsedProjectClusters";
 import { useProjectClusterOrder } from "~/kw/sidebar-project-clusters/useProjectClusterOrder";
 import { SidebarIconDock } from "~/kw/sidebar-icon-dock/SidebarIconDock";
-import { pointerOverIconDock, useProjectDock } from "~/kw/sidebar-icon-dock/useProjectDock";
+import {
+  pointerOverIconDock,
+  useProjectDock,
+  withoutDockDrafts,
+} from "~/kw/sidebar-icon-dock/useProjectDock";
 // #endregion kw:imports
 
 import { deriveProviderEntriesByEnvironment } from "../providerInstances";
@@ -1624,11 +1628,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const settledThreadKeysRef = useRef(settledThreadKeys);
   const snoozedThreadKeysRef = useRef(snoozedThreadKeys);
 
-  const { draftIds, routeDraftComposer } = useSidebarDrafts(
+  // #region kw:sidebar-icon-dock
+  const { draftIds: sidebarDraftIds, routeDraftComposer } = useSidebarDrafts(
     scopedProjectKeys,
     routeDraftIdForRows,
     draftTerminalLabels,
   );
+  const draftIds = withoutDockDrafts(sidebarDraftIds, projectDock.entries);
+  // #endregion kw:sidebar-icon-dock
   // Draft rows sit above the threads, so jumps and traversal reach them first.
   // Search hides them, so they drop out while it is open.
   const listedDraftIds = isSearchingThreads ? EMPTY_DRAFT_IDS : draftIds;

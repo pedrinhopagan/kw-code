@@ -8,7 +8,7 @@ import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { ThreadId, type ScopedProjectRef, type ScopedThreadRef } from "@t3tools/contracts";
 import { useRouter } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { MonitorIcon } from "lucide-react";
+import { CircleCheckIcon, MonitorIcon, SquarePenIcon } from "lucide-react";
 import {
   type ComponentProps,
   type MouseEvent as ReactMouseEvent,
@@ -23,8 +23,9 @@ import {
 import type { ThreadContextDropRef } from "~/components/chat/threadContextDrop.logic";
 import { ProjectFavicon } from "~/components/ProjectFavicon";
 import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "~/components/Sidebar.logic";
+import { draftPenClassName } from "~/components/sidebar/SidebarThreadRow";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { useComposerDraftStore } from "~/composerDraftStore";
+import { composerDraftHasUserContent, DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useScratchProject } from "~/hooks/useScratchProject";
 import { usePrimaryEnvironmentId } from "~/state/environments";
@@ -76,6 +77,14 @@ export function SidebarIconDock(props: {
     ) ?? null;
   const ref = useRef<HTMLDivElement>(null);
   const drafts = useComposerDraftStore((store) => store.draftThreadsByThreadKey);
+  const filledDraftIds = useComposerDraftStore((store) =>
+    props.dock.entries
+      .flatMap((entry) => (entry.draftId ? [entry.draftId] : []))
+      .filter((draftId) =>
+        composerDraftHasUserContent(store.getComposerDraft(DraftId.make(draftId))),
+      )
+      .join("\n"),
+  ).split("\n");
   const handleDrop = useEffectEvent((refs: ReadonlyArray<ThreadContextDropRef>) => {
     for (const dropped of refs) {
       const thread = props.threadByKey.get(scopedThreadKey(dropped));
@@ -88,7 +97,8 @@ export function SidebarIconDock(props: {
       });
     }
   });
-  const empty = props.dock.entries.length === 0;
+  const entries = props.dock.entries;
+  const empty = entries.length === 0;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes the dock element to thread drops from the sidebar list
   useEffect(() => {
     const target = ref.current;
@@ -98,6 +108,16 @@ export function SidebarIconDock(props: {
     target.addEventListener(THREAD_CONTEXT_DROP_EVENT, listener);
     return () => target.removeEventListener(THREAD_CONTEXT_DROP_EVENT, listener);
   }, []);
+  const release = useEffectEvent((project: string) => props.dock.track(project, null));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a draft sent to a worktree is created with no worktree path and finalized away, so only the send moment shows it left the current checkout
+  useEffect(() => {
+    for (const entry of entries) {
+      const draft = entry.draftId ? drafts[entry.draftId] : undefined;
+      if (draft?.promotedTo == null) continue;
+      if (draft.envMode === "local" && draft.worktreePath == null) continue;
+      release(entry.project);
+    }
+  }, [drafts, entries]);
 
   const openNew = async (
     entry: DockEntry,
@@ -115,7 +135,7 @@ export function SidebarIconDock(props: {
       if (opened?.draftId === entry.draftId) props.dock.track(entry.project, null);
       return;
     }
-    const opened = await newThread(projectRef, { envMode: "local", worktreePath: null });
+    const opened = await newThread(projectRef);
     if (opened) props.dock.track(entry.project, opened);
   };
 
@@ -150,15 +170,12 @@ export function SidebarIconDock(props: {
         const threadKey = threadRef ? scopedThreadKey(threadRef) : null;
         const thread = threadKey ? props.threadByKey.get(threadKey) : undefined;
         const draft = entry.draftId ? drafts[entry.draftId] : undefined;
-        const mainCheckout =
-          isScratch ||
-          (thread
-            ? thread.worktreePath == null
-            : draft !== undefined && draft.envMode === "local" && draft.worktreePath == null);
         const openDraftId = !thread && draft && draft.promotedTo == null ? entry.draftId : null;
-        const open =
-          mainCheckout &&
-          (thread ? !props.settledThreadKeys.has(threadKey ?? "") : openDraftId !== null);
+        const filledDraft = openDraftId !== null && filledDraftIds.includes(openDraftId);
+        const open = thread
+          ? (isScratch || thread.worktreePath == null) &&
+            !props.settledThreadKeys.has(threadKey ?? "")
+          : filledDraft || (openDraftId !== null && props.activeDraftId === openDraftId);
         const active =
           open &&
           ((thread !== undefined && props.activeThreadKey === threadKey) ||
@@ -233,6 +250,7 @@ export function SidebarIconDock(props: {
                     "relative flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg outline-none transition-colors hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                     open && "bg-sidebar-control-surface",
                     active && "bg-sidebar-row-active ring-1 ring-inset ring-sidebar-border",
+                    dot === "unread" && "ring-1 ring-inset ring-success",
                   )}
                 />
               }
@@ -251,7 +269,18 @@ export function SidebarIconDock(props: {
               {open ? (
                 <span className="absolute bottom-1 left-1/2 h-0.5 w-2.5 -translate-x-1/2 rounded-full bg-sidebar-foreground/50" />
               ) : null}
-              {dot ? (
+              {filledDraft ? (
+                <SquarePenIcon
+                  aria-hidden
+                  className={cn(draftPenClassName, "absolute top-0.5 right-0.5")}
+                />
+              ) : null}
+              {dot === "unread" ? (
+                <CircleCheckIcon
+                  aria-hidden
+                  className="absolute top-0.5 right-0.5 size-3 text-success-foreground"
+                />
+              ) : dot ? (
                 <span
                   className={cn(
                     "absolute top-1.5 right-1.5 size-1.5 rounded-full",

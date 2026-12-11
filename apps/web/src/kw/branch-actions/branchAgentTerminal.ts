@@ -619,13 +619,37 @@ export function branchAgentAnimationEnv(): Record<string, string> {
   return env;
 }
 
-export function branchAgentScript(codex: string, promptEnv: string, resultOk: string): string {
+export interface BranchAgentScriptConfig {
+  readonly fastAgent: string;
+  readonly conflictAgent: string;
+  readonly promptEnv: string;
+  readonly conflictPromptEnv: string;
+  readonly resultOk: string;
+  readonly resultConflict: string;
+  readonly severeConflictFiles: number;
+  readonly severeConflictBlocks: number;
+}
+
+export function branchAgentScript(config: BranchAgentScriptConfig): string {
   const chunkArgs = animationChunkKeys()
     .map((key) => `"$${key}"`)
     .join(" ");
   return [
     `log=$(mktemp); out=$(mktemp); mark=$(mktemp)`,
-    `( ${codex} -o "$out" "$${promptEnv}" < /dev/null > "$log" 2>&1; rc=$?; if [ "$rc" = 0 ] && [ "$T3_BRANCH_AGENT_ACTION" = push-base ]; then tail -n 1 "$out" | grep -q "^${resultOk}" || rc=1; fi; echo "$rc" > "$mark" ) &`,
+    `(`,
+    `  ${config.fastAgent} -o "$out" "$${config.promptEnv}" < /dev/null > "$log" 2>&1; rc=$?`,
+    `  if [ "$rc" = 0 ] && tail -n 1 "$out" | grep -q "^${config.resultConflict}"; then`,
+    `    ref="origin/$T3_BRANCH_AGENT_BASE"; git rev-parse -q --verify "$ref" > /dev/null || ref="$T3_BRANCH_AGENT_BASE"`,
+    `    tree=$(git merge-tree --write-tree --name-only --no-messages HEAD "$ref" 2> /dev/null)`,
+    `    files=$(printf '%s\\n' "$tree" | tail -n +2 | grep -c .)`,
+    `    blocks=$(git grep -c -e '^<<<<<<< ' "$(printf '%s\\n' "$tree" | head -n 1)" 2> /dev/null | awk -F: '{ s += $NF } END { print s + 0 }')`,
+    `    effort=medium; if [ "$files" -gt ${config.severeConflictFiles} ] || [ "$blocks" -gt ${config.severeConflictBlocks} ]; then effort=high; fi`,
+    `    echo "conflito em $files arquivos e $blocks blocos: resolvendo com esforço $effort" >> "$log"`,
+    `    ${config.conflictAgent} -c model_reasoning_effort="$effort" -o "$out" "$${config.conflictPromptEnv}" < /dev/null >> "$log" 2>&1; rc=$?`,
+    `  fi`,
+    `  if [ "$rc" = 0 ] && [ "$T3_BRANCH_AGENT_ACTION" = push-base ]; then tail -n 1 "$out" | grep -q "^${config.resultOk}" || rc=1; fi`,
+    `  echo "$rc" > "$mark"`,
+    `) &`,
     `if command -v python3 > /dev/null 2>&1; then printf '%s' ${chunkArgs} | python3 - "$mark" "$T3_BRANCH_AGENT_ACTION" "$T3_BRANCH_AGENT_BRANCH" "$T3_BRANCH_AGENT_BASE" "$log"; fi`,
     `wait`,
     `code=$(cat "$mark"); [ -n "$code" ] || code=1`,

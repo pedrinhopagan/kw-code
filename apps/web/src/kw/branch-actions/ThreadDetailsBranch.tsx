@@ -297,21 +297,23 @@ export function ThreadDetailsBranch({
 
   const runBranchAgent = (action: BranchAgentAction) => {
     if (baseBranch === null || resolvedBranch === null) return;
+    const context = {
+      action,
+      cwd: gitCwd,
+      branch: resolvedBranch,
+      baseBranch,
+      baseSource: base.baseSource,
+      summary,
+      status,
+      upstreamLabel: formatUpstreamLabel(currentRef?.upstreamRef),
+      pullRequestUrl: openPr === null ? null : (displayedPr.currentLink?.url ?? null),
+    };
     onRunBranchAgent?.({
       action,
       branch: resolvedBranch,
       baseBranch,
-      prompt: buildBranchAgentPrompt({
-        action,
-        cwd: gitCwd,
-        branch: resolvedBranch,
-        baseBranch,
-        baseSource: base.baseSource,
-        summary,
-        status,
-        upstreamLabel: formatUpstreamLabel(currentRef?.upstreamRef),
-        pullRequestUrl: openPr === null ? null : (displayedPr.currentLink?.url ?? null),
-      }),
+      prompt: buildBranchAgentPrompt(context, "fast"),
+      conflictPrompt: buildBranchAgentPrompt(context, "conflict"),
     });
   };
 

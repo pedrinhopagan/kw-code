@@ -45,6 +45,16 @@ export function useProjectDock() {
 
 export type ProjectDock = ReturnType<typeof useProjectDock>;
 
+export function withoutDockDrafts<Id extends string>(
+  draftIds: readonly Id[],
+  entries: readonly DockEntry[],
+): readonly Id[] {
+  const docked = new Set(entries.flatMap((entry) => (entry.draftId ? [entry.draftId] : [])));
+  return draftIds.some((draftId) => docked.has(draftId))
+    ? draftIds.filter((draftId) => !docked.has(draftId))
+    : draftIds;
+}
+
 export const ICON_DOCK_ATTRIBUTE = "data-kw-icon-dock";
 
 export function pointerOverIconDock(point: { x: number; y: number }): boolean {
