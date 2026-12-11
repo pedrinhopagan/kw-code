@@ -97,11 +97,33 @@ function withEffort(text: string, mention: ComposerModelMentionOccurrence) {
   return { ...mention, effort: match[1]!, end, source: text.slice(mention.start, end) };
 }
 
+// `%<instance>/<model>:` is the `%` menu waiting for an effort; it already shows as the model's chip.
+const PENDING_MODEL_MENTION = /(?<!\S)%([a-zA-Z][a-zA-Z0-9_-]*)\/([^\s,"']+):(?=\s|$)/gu;
+
+function collectPendingModelMentions(text: string) {
+  if (!text.includes("%")) return [];
+  return [...text.matchAll(PENDING_MODEL_MENTION)].map((match) => ({
+    instanceId: match[1]!,
+    model: match[2]!,
+    effort: null,
+    source: match[0],
+    start: match.index,
+    end: match.index + match[0].length,
+  }));
+}
+
+export function isPendingModelMentionSource(source: string): boolean {
+  return source.startsWith("%");
+}
+
 // Like `$skill`, a typed reference waits for whitespace so `gpt-6` cannot chip while typing `gpt-6.1`.
 function collectModelTokens(text: string, inlineTokens: ReadonlyArray<ComposerInlineToken>) {
-  const mentions = collectComposerModelMentions(text)
-    .filter((mention) => /\s/.test(text[mention.end] ?? ""))
-    .map((mention) => withEffort(text, mention));
+  const mentions = [
+    ...collectComposerModelMentions(text)
+      .filter((mention) => /\s/.test(text[mention.end] ?? ""))
+      .map((mention) => withEffort(text, mention)),
+    ...collectPendingModelMentions(text),
+  ];
   if (mentions.length === 0) return [];
   const taken = [...inlineTokens, ...composerMathRanges(text, markdownMathRanges)];
   return mentions

@@ -81,6 +81,7 @@ import {
 import { inlineMarkdownUnitMarks, MARKDOWN_SOURCE_MARK } from "~/composer-rich-text";
 import {
   collectComposerPromptInlineTokens,
+  isPendingModelMentionSource,
   selectionTouchesMentionBoundary,
 } from "~/composer-editor-mentions";
 import {
@@ -510,7 +511,46 @@ const ComposerModelExtension = Node.create({
         event.target.closest("[data-model-mention-menu-trigger]") !== null,
     });
   },
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        appendTransaction: (_transactions, _old, state) => settlePendingModelChips(state),
+      }),
+    ];
+  },
 });
+
+// A pending chip stays pending only while the caret is typing its effort filter; otherwise it
+// becomes a plain model mention so the prompt never sends `%instance/model:`.
+function settlePendingModelChips(state: EditorState): Transaction | null {
+  const { selection } = state;
+  let tr: Transaction | null = null;
+  state.doc.descendants((node, pos) => {
+    if (node.type.name !== "composer-model") return;
+    const source = String(node.attrs.source);
+    if (!isPendingModelMentionSource(source)) return false;
+    const end = pos + node.nodeSize;
+    const $end = state.doc.resolve(end);
+    const filtering =
+      selection.empty &&
+      selection.$head.parent === $end.parent &&
+      selection.head >= end &&
+      !/\s/.test(state.doc.textBetween(end, selection.head, "\n", "\ufffc"));
+    if (filtering) return false;
+    tr ??= state.tr;
+    tr.setNodeMarkup(pos, undefined, {
+      ...node.attrs,
+      effort: null,
+      source: formatComposerModelEffortMention(
+        String(node.attrs.instanceId),
+        String(node.attrs.model),
+        null,
+      ).trimEnd(),
+    });
+    return false;
+  });
+  return tr;
+}
 
 /** Chip presentation for `$name`, or null when the provider does not offer it to users. */
 function composerSkillMeta(
