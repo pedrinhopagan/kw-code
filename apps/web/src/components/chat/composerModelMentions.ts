@@ -40,6 +40,7 @@ function mentionCandidates(input: ModelMentionSource) {
 function toSearchable({ entry, option }: { entry: ProviderInstanceEntry; option: ModelEsque }) {
   return {
     name: option.name,
+    slug: option.slug,
     ...(option.shortName ? { shortName: option.shortName } : {}),
     ...(option.subProvider ? { subProvider: option.subProvider } : {}),
     driverKind: entry.driverKind,
