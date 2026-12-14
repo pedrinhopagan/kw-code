@@ -23,6 +23,7 @@ import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { ThreadDetailsBranch } from "~/kw/branch-actions/ThreadDetailsBranch";
 import type { BranchAgentRequest } from "~/kw/branch-actions/ThreadDetailsBranch.logic";
 import { ThreadDetailsGoal } from "~/kw/thread-goal/ThreadDetailsGoal";
+import { ThreadDetailsDockSwitch } from "~/kw/sidebar-icon-dock/ThreadDetailsDockSwitch";
 // #endregion kw:imports
 import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
@@ -346,6 +347,12 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 density={density}
               />
               {/* #endregion kw:thread-goal */}
+              {/* #region kw:sidebar-icon-dock */}
+              <ThreadDetailsDockSwitch
+                environmentId={props.environmentId}
+                projectId={props.projectId}
+              />
+              {/* #endregion kw:sidebar-icon-dock */}
               <ThreadDetailsBlocks order={order} blocks={blocks} density={density} />
 
               {/* Shown only when no section above has content, so an emptied card can be refilled. */}

@@ -1,3 +1,4 @@
+import { arrayMove } from "@dnd-kit/sortable";
 import * as Schema from "effect/Schema";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 
@@ -40,6 +41,12 @@ export function useProjectDock() {
       }),
     unpin: (project: string) =>
       setEntries((current) => current.filter((entry) => entry.project !== project)),
+    move: (project: string, over: string) =>
+      setEntries((current) => {
+        const from = current.findIndex((entry) => entry.project === project);
+        const to = current.findIndex((entry) => entry.project === over);
+        return from < 0 || to < 0 || from === to ? current : arrayMove([...current], from, to);
+      }),
   };
 }
 

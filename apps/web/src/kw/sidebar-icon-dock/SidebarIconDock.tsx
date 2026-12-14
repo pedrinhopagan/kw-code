@@ -6,12 +6,24 @@ import {
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { ThreadId, type ScopedProjectRef, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  closestCenter,
+  DndContext,
+  type DragEndEvent,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import { restrictToParentElement } from "@dnd-kit/modifiers";
+import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { useRouter } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { CircleCheckIcon, MonitorIcon, SquarePenIcon } from "lucide-react";
 import {
   type ComponentProps,
   type MouseEvent as ReactMouseEvent,
+  type ReactNode,
   useEffect,
   useEffectEvent,
   useRef,
@@ -99,6 +111,11 @@ export function SidebarIconDock(props: {
   });
   const entries = props.dock.entries;
   const empty = entries.length === 0;
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  const reorder = (event: DragEndEvent) => {
+    if (event.over === null) return;
+    props.dock.move(String(event.active.id), String(event.over.id));
+  };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes the dock element to thread drops from the sidebar list
   useEffect(() => {
     const target = ref.current;
@@ -156,145 +173,178 @@ export function SidebarIconDock(props: {
           {gt`Solte aqui para fixar o projeto`}
         </div>
       ) : null}
-      {props.dock.entries.map((entry) => {
-        const isScratch = entry.project === SCRATCH_DOCK_ENTRY;
-        const project = isScratch
-          ? scratchProject
-          : (props.projectByKey.get(entry.project) ?? null);
-        if (!project && !isScratch) return null;
-        const environmentId = project?.environmentId ?? primaryEnvironmentId;
-        const threadRef =
-          entry.threadId && environmentId
-            ? scopeThreadRef(environmentId, ThreadId.make(entry.threadId))
-            : null;
-        const threadKey = threadRef ? scopedThreadKey(threadRef) : null;
-        const thread = threadKey ? props.threadByKey.get(threadKey) : undefined;
-        const draft = entry.draftId ? drafts[entry.draftId] : undefined;
-        const openDraftId = !thread && draft && draft.promotedTo == null ? entry.draftId : null;
-        const filledDraft = openDraftId !== null && filledDraftIds.includes(openDraftId);
-        const open = thread
-          ? (isScratch || thread.worktreePath == null) &&
-            !props.settledThreadKeys.has(threadKey ?? "")
-          : filledDraft || (openDraftId !== null && props.activeDraftId === openDraftId);
-        const active =
-          open &&
-          ((thread !== undefined && props.activeThreadKey === threadKey) ||
-            (openDraftId !== null && props.activeDraftId === openDraftId));
-        const dot =
-          thread && open
-            ? resolveSidebarFolderDot([
-                {
-                  ...thread,
-                  lastVisitedAt: resolveThreadLastVisitedAt(
-                    thread.lastVisitedAt,
-                    props.localLastVisitedAtById[threadKey ?? ""],
-                  ),
-                },
-              ])
-            : null;
-        const fallbackProjects = props.iconFallbacksByKey.get(entry.project);
-        const title = isScratch ? gt`Sem projeto` : (project?.title ?? "");
-        const activate = (event: ReactMouseEvent) => {
-          if (event.ctrlKey || event.metaKey) void openNew(entry, project, true);
-          else if (open && thread && threadRef) props.onNavigate(threadRef);
-          else if (open && openDraftId)
-            void router.navigate({ to: "/draft/$draftId", params: { draftId: openDraftId } });
-          else void openNew(entry, project, false);
-        };
-        const close = () => {
-          if (!open) return;
-          if (thread && threadKey) props.onSettle(threadKey);
-          else props.dock.track(entry.project, null);
-        };
-        const showMenu = async (position: { x: number; y: number }, event: ReactMouseEvent) => {
-          const api = readLocalApi();
-          if (!api) return;
-          const clicked = await settlePromise(() =>
-            api.contextMenu.show(
-              [
-                { id: "new", label: gt`Nova thread independente` },
-                ...(open ? [{ id: "close" as const, label: gt`Fechar thread` }] : []),
-                { id: "unpin", label: gt`Remover do topo`, icon: "pin-off" },
-              ],
-              position,
-              contextMenuSourceOf(event),
-            ),
-          );
-          if (clicked._tag === "Failure") return;
-          if (clicked.value === "new") void openNew(entry, project, true);
-          if (clicked.value === "close") close();
-          if (clicked.value === "unpin") props.dock.unpin(entry.project);
-        };
-        return (
-          <Tooltip key={entry.project}>
-            <TooltipTrigger
-              render={
-                <button
-                  type="button"
-                  aria-label={title}
-                  aria-current={active ? "page" : undefined}
-                  onClick={activate}
-                  onMouseDown={(event) => {
-                    if (event.button === 1) event.preventDefault();
-                  }}
-                  onAuxClick={(event) => {
-                    if (event.button !== 1) return;
-                    event.preventDefault();
-                    close();
-                  }}
-                  onContextMenu={(event) => {
-                    event.preventDefault();
-                    void showMenu({ x: event.clientX, y: event.clientY }, event);
-                  }}
-                  className={cn(
-                    "relative flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg outline-none transition-colors hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                    open && "bg-sidebar-control-surface",
-                    active && "bg-sidebar-row-active ring-1 ring-inset ring-sidebar-border",
-                    dot === "unread" && "ring-1 ring-inset ring-success",
-                  )}
-                />
-              }
-            >
-              {project ? (
-                <ProjectFavicon
-                  project={project}
-                  {...(fallbackProjects ? { fallbackProjects } : {})}
-                  className={cn("size-4.5 shrink-0", !open && "opacity-50 grayscale")}
-                />
-              ) : (
-                <MonitorIcon
-                  className={cn("size-4.5 shrink-0 text-sidebar-foreground", !open && "opacity-50")}
-                />
-              )}
-              {open ? (
-                <span className="absolute bottom-1 left-1/2 h-0.5 w-2.5 -translate-x-1/2 rounded-full bg-sidebar-foreground/50" />
-              ) : null}
-              {filledDraft ? (
-                <SquarePenIcon
-                  aria-hidden
-                  className={cn(draftPenClassName, "absolute top-0.5 right-0.5")}
-                />
-              ) : null}
-              {dot === "unread" ? (
-                <CircleCheckIcon
-                  aria-hidden
-                  className="absolute top-0.5 right-0.5 size-3 text-success-foreground"
-                />
-              ) : dot ? (
-                <span
-                  className={cn(
-                    "absolute top-1.5 right-1.5 size-1.5 rounded-full",
-                    DOT_CLASS_NAME[dot],
-                  )}
-                />
-              ) : null}
-            </TooltipTrigger>
-            <TooltipPopup side="bottom" sideOffset={6}>
-              {open && thread ? `${title} · ${thread.title}` : title}
-            </TooltipPopup>
-          </Tooltip>
-        );
-      })}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        modifiers={[restrictToParentElement]}
+        onDragEnd={reorder}
+      >
+        <SortableContext
+          items={entries.map((entry) => entry.project)}
+          strategy={rectSortingStrategy}
+        >
+          {entries.map((entry) => {
+            const isScratch = entry.project === SCRATCH_DOCK_ENTRY;
+            const project = isScratch
+              ? scratchProject
+              : (props.projectByKey.get(entry.project) ?? null);
+            if (!project && !isScratch) return null;
+            const environmentId = project?.environmentId ?? primaryEnvironmentId;
+            const threadRef =
+              entry.threadId && environmentId
+                ? scopeThreadRef(environmentId, ThreadId.make(entry.threadId))
+                : null;
+            const threadKey = threadRef ? scopedThreadKey(threadRef) : null;
+            const thread = threadKey ? props.threadByKey.get(threadKey) : undefined;
+            const draft = entry.draftId ? drafts[entry.draftId] : undefined;
+            const openDraftId = !thread && draft && draft.promotedTo == null ? entry.draftId : null;
+            const filledDraft = openDraftId !== null && filledDraftIds.includes(openDraftId);
+            const open = thread
+              ? (isScratch || thread.worktreePath == null) &&
+                !props.settledThreadKeys.has(threadKey ?? "")
+              : filledDraft || (openDraftId !== null && props.activeDraftId === openDraftId);
+            const active =
+              open &&
+              ((thread !== undefined && props.activeThreadKey === threadKey) ||
+                (openDraftId !== null && props.activeDraftId === openDraftId));
+            const dot =
+              thread && open
+                ? resolveSidebarFolderDot([
+                    {
+                      ...thread,
+                      lastVisitedAt: resolveThreadLastVisitedAt(
+                        thread.lastVisitedAt,
+                        props.localLastVisitedAtById[threadKey ?? ""],
+                      ),
+                    },
+                  ])
+                : null;
+            const fallbackProjects = props.iconFallbacksByKey.get(entry.project);
+            const title = isScratch ? gt`Sem projeto` : (project?.title ?? "");
+            const activate = (event: ReactMouseEvent) => {
+              if (event.ctrlKey || event.metaKey) void openNew(entry, project, true);
+              else if (open && thread && threadRef) props.onNavigate(threadRef);
+              else if (open && openDraftId)
+                void router.navigate({ to: "/draft/$draftId", params: { draftId: openDraftId } });
+              else void openNew(entry, project, false);
+            };
+            const close = () => {
+              if (!open) return;
+              if (thread && threadKey) props.onSettle(threadKey);
+              else props.dock.track(entry.project, null);
+            };
+            const showMenu = async (position: { x: number; y: number }, event: ReactMouseEvent) => {
+              const api = readLocalApi();
+              if (!api) return;
+              const clicked = await settlePromise(() =>
+                api.contextMenu.show(
+                  [
+                    { id: "new", label: gt`Nova thread independente` },
+                    ...(open ? [{ id: "close" as const, label: gt`Fechar thread` }] : []),
+                    { id: "unpin", label: gt`Remover do topo`, icon: "pin-off" },
+                  ],
+                  position,
+                  contextMenuSourceOf(event),
+                ),
+              );
+              if (clicked._tag === "Failure") return;
+              if (clicked.value === "new") void openNew(entry, project, true);
+              if (clicked.value === "close") close();
+              if (clicked.value === "unpin") props.dock.unpin(entry.project);
+            };
+            return (
+              <SortableDockItem key={entry.project} id={entry.project}>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <button
+                        type="button"
+                        aria-label={title}
+                        aria-current={active ? "page" : undefined}
+                        onClick={activate}
+                        onMouseDown={(event) => {
+                          if (event.button === 1) event.preventDefault();
+                        }}
+                        onAuxClick={(event) => {
+                          if (event.button !== 1) return;
+                          event.preventDefault();
+                          close();
+                        }}
+                        onContextMenu={(event) => {
+                          event.preventDefault();
+                          void showMenu({ x: event.clientX, y: event.clientY }, event);
+                        }}
+                        className={cn(
+                          "relative flex size-10 shrink-0 cursor-pointer [&_img]:pointer-events-none items-center justify-center rounded-lg outline-none transition-colors hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                          open && "bg-sidebar-control-surface",
+                          active && "bg-sidebar-row-active ring-1 ring-inset ring-sidebar-border",
+                          dot === "unread" && "ring-1 ring-inset ring-success",
+                        )}
+                      />
+                    }
+                  >
+                    {project ? (
+                      <ProjectFavicon
+                        project={project}
+                        {...(fallbackProjects ? { fallbackProjects } : {})}
+                        className={cn("size-4.5 shrink-0", !open && "opacity-50 grayscale")}
+                      />
+                    ) : (
+                      <MonitorIcon
+                        className={cn(
+                          "size-4.5 shrink-0 text-sidebar-foreground",
+                          !open && "opacity-50",
+                        )}
+                      />
+                    )}
+                    {open ? (
+                      <span className="absolute bottom-1 left-1/2 h-0.5 w-2.5 -translate-x-1/2 rounded-full bg-sidebar-foreground/50" />
+                    ) : null}
+                    {filledDraft ? (
+                      <SquarePenIcon
+                        aria-hidden
+                        className={cn(draftPenClassName, "absolute top-0.5 right-0.5")}
+                      />
+                    ) : null}
+                    {dot === "unread" ? (
+                      <CircleCheckIcon
+                        aria-hidden
+                        className="absolute top-0.5 right-0.5 size-3 text-success-foreground"
+                      />
+                    ) : dot ? (
+                      <span
+                        className={cn(
+                          "absolute top-1.5 right-1.5 size-1.5 rounded-full",
+                          DOT_CLASS_NAME[dot],
+                        )}
+                      />
+                    ) : null}
+                  </TooltipTrigger>
+                  <TooltipPopup side="bottom" sideOffset={6}>
+                    {open && thread ? `${title} · ${thread.title}` : title}
+                  </TooltipPopup>
+                </Tooltip>
+              </SortableDockItem>
+            );
+          })}
+        </SortableContext>
+      </DndContext>
+    </div>
+  );
+}
+
+function SortableDockItem(props: { id: string; children: ReactNode }) {
+  const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
+    id: props.id,
+  });
+  return (
+    <div
+      ref={setNodeRef}
+      {...listeners}
+      className={cn("shrink-0", isDragging && "relative z-40 opacity-80")}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+    >
+      {props.children}
     </div>
   );
 }
