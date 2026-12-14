@@ -3,7 +3,14 @@ import { useGT } from "gt-react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { useThreadActions } from "~/hooks/useThreadActions";
-import { notifyBranchAgentResult, truncateBranchName, watchTerminalExit } from "./branchAgentWatch";
+import { randomUUID } from "~/lib/utils";
+import {
+  BRANCH_AGENT_TERMINAL_PREFIX,
+  isAgentWorking,
+  notifyBranchAgentResult,
+  truncateBranchName,
+  watchBranchAgentTerminal,
+} from "./branchAgentWatch";
 import {
   branchAgentCommand,
   branchAgentEnv,
@@ -16,6 +23,7 @@ type RunProjectScript = (
     env: Record<string, string>;
     preferNewTerminal: boolean;
     rememberAsLastInvoked: boolean;
+    terminalId?: string;
   },
 ) => Promise<string | undefined>;
 
@@ -24,8 +32,10 @@ export function useBranchAgentRunner(
   runProjectScript: RunProjectScript,
 ) {
   const gt = useGT();
-  const { archiveThread } = useThreadActions();
+  const { settleThread } = useThreadActions();
   const run = async (request: BranchAgentRequest) => {
+    const push = request.action === "push-base" && threadRef !== null;
+    const waitForAgent = push && isAgentWorking(threadRef);
     const terminalId = await runProjectScript(
       {
         id: "branch-agent",
@@ -35,20 +45,23 @@ export function useBranchAgentRunner(
         runOnWorktreeCreate: false,
       },
       {
-        env: branchAgentEnv(request),
+        env: branchAgentEnv(request, waitForAgent),
         preferNewTerminal: true,
         rememberAsLastInvoked: false,
+        ...(push
+          ? { terminalId: `${BRANCH_AGENT_TERMINAL_PREFIX}${randomUUID().slice(0, 8)}` }
+          : {}),
       },
     );
-    if (request.action !== "push-base" || !terminalId || !threadRef) return;
+    if (!push || !terminalId) return;
     const branch = truncateBranchName(request.branch);
     const base = request.baseBranch;
-    watchTerminalExit({
-      environmentId: threadRef.environmentId,
-      threadId: threadRef.threadId,
+    watchBranchAgentTerminal({
+      threadRef,
       terminalId,
-      onExit: (exitCode) => {
-        if (exitCode !== 0) {
+      waitForAgent,
+      onSettle: (ok) => {
+        if (!ok) {
           notifyBranchAgentResult({
             ok: false,
             title: gt`Falha ao mandar ${{ branch }} pra ${{ base }}`,
@@ -56,14 +69,12 @@ export function useBranchAgentRunner(
           });
           return;
         }
-        void archiveThread(threadRef).then((result) => {
-          const archived = result._tag !== "Failure";
+        void settleThread(threadRef).then((result) => {
+          const settled = result._tag === "Success";
           notifyBranchAgentResult({
             ok: true,
             title: gt`Branch ${{ branch }} mergeada em ${{ base }}`,
-            description: archived
-              ? gt`A thread foi encerrada.`
-              : gt`A thread não foi encerrada porque o agente dela ainda está rodando.`,
+            description: settled ? gt`A thread foi para Concluídas.` : gt`Failed to settle thread`,
           });
         });
       },

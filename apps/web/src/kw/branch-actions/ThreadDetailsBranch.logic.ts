@@ -1,4 +1,5 @@
 import { branchAgentAnimationEnv, branchAgentScript } from "./branchAgentTerminal";
+import type { BranchModelRuntimes } from "./branchModels.logic";
 import type {
   PullRequestBaseComparison,
   PullRequestMergeability,
@@ -459,6 +460,7 @@ export interface BranchAgentRequest {
   readonly branch: string;
   readonly baseBranch: string;
   readonly pullRequestUrl: string | null;
+  readonly models: BranchModelRuntimes;
 }
 
 const COMMIT_MESSAGE_RULES =
@@ -471,8 +473,12 @@ export function branchAgentCommand(action: BranchAgentAction): string {
   return `${action === "push-base" ? "exec " : ""}sh -c "$T3_BRANCH_AGENT_SCRIPT"`;
 }
 
-export function branchAgentEnv(request: BranchAgentRequest): Record<string, string> {
+export function branchAgentEnv(
+  request: BranchAgentRequest,
+  waitForAgent: boolean,
+): Record<string, string> {
   return {
+    T3_BRANCH_AGENT_WAIT: waitForAgent ? "1" : "",
     T3_BRANCH_AGENT_SCRIPT: branchAgentScript({ severeConflictFiles: 3, severeConflictBlocks: 8 }),
     T3_BRANCH_AGENT_COMMIT_RULES: COMMIT_MESSAGE_RULES,
     T3_BRANCH_AGENT_CONFLICT_RULES: CONFLICT_RULES,
@@ -481,5 +487,11 @@ export function branchAgentEnv(request: BranchAgentRequest): Record<string, stri
     T3_BRANCH_AGENT_BRANCH: request.branch,
     T3_BRANCH_AGENT_BASE: request.baseBranch,
     T3_BRANCH_AGENT_PR_URL: request.pullRequestUrl ?? "",
+    T3_BRANCH_AGENT_COMMIT_DRIVER: request.models.commit.driver,
+    T3_BRANCH_AGENT_COMMIT_MODEL: request.models.commit.model,
+    T3_BRANCH_AGENT_COMMIT_HOME: request.models.commit.home,
+    T3_BRANCH_AGENT_CONFLICT_DRIVER: request.models.conflict.driver,
+    T3_BRANCH_AGENT_CONFLICT_MODEL: request.models.conflict.model,
+    T3_BRANCH_AGENT_CONFLICT_HOME: request.models.conflict.home,
   };
 }

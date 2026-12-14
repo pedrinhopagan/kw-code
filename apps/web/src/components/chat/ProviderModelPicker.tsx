@@ -130,6 +130,10 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
    */
   effortColumn?: ReactNode;
   footer?: ReactNode;
+  // #region kw:branch-actions
+  popupHeader?: ReactNode;
+  triggerIcon?: ReactNode;
+  // #endregion kw:branch-actions
 }) {
   const composerFloatingLayerProps = useComposerMenuProps();
   const [uncontrolledIsMenuOpen, setUncontrolledIsMenuOpen] = useState(false);
@@ -401,6 +405,16 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           />
         }
       >
+        {/* #region kw:branch-actions */}
+        {props.triggerIcon ? (
+          <SharedTooltipTrigger
+            render={<span className="flex size-full items-center justify-center" />}
+            label={triggerTooltipContent}
+          >
+            {props.triggerIcon}
+          </SharedTooltipTrigger>
+        ) : null}
+        {/* #endregion kw:branch-actions */}
         <span
           className={cn("flex min-w-0 flex-1 items-center", size === "xs" ? "gap-1" : "gap-1.5")}
         >
@@ -491,6 +505,9 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
         padding="none"
         touchBackdrop
       >
+        {/* #region kw:branch-actions */}
+        {props.popupHeader}
+        {/* #endregion kw:branch-actions */}
         {props.effortColumn ? (
           <DockedPickerContext value={{ modelLabel: triggerTitle }}>
             <div className="flex max-h-(--available-height) flex-col">

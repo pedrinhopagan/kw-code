@@ -1,3 +1,6 @@
+// #region kw:imports
+import { isBranchAgentTerminal } from "~/kw/branch-actions/branchAgentWatch";
+// #endregion kw:imports
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
@@ -1485,7 +1488,11 @@ function TerminalSplitPanes({
                 {...(terminalLaunchLocation.runtimeEnv
                   ? { runtimeEnv: terminalLaunchLocation.runtimeEnv }
                   : {})}
-                onSessionExited={() => onCloseTerminal(terminalId, threadRef)}
+                // #region kw:branch-actions
+                onSessionExited={() => {
+                  if (!isBranchAgentTerminal(terminalId)) onCloseTerminal(terminalId, threadRef);
+                }}
+                // #endregion kw:branch-actions
                 onAddTerminalContext={onAddTerminalContext}
                 visible={visible}
                 keybindings={keybindings}

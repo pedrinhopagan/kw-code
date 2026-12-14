@@ -9,6 +9,7 @@ import {
   type PullRequestRef,
   type ThreadId,
 } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import { GitCompareArrowsIcon } from "lucide-react";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
@@ -18,6 +19,7 @@ import { useComposerDraftStore, type DraftId } from "~/composerDraftStore";
 import { useProject, useProjects, useQuietThreadShell, useServerConfigs } from "~/state/entities";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useEnvironmentQuery, useEnvironmentQuerySelector } from "~/state/query";
+import { serverEnvironment } from "~/state/server";
 import { useEnvironmentScope } from "~/state/session";
 import { vcsEnvironment } from "~/state/vcs";
 import {
@@ -30,6 +32,7 @@ import {
   useThreadDisplayedPullRequest,
 } from "~/components/ThreadStatusIndicators";
 import { Badge } from "~/components/ui/badge";
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import {
   BRANCH_REFS_CACHE_LIMIT,
@@ -44,6 +47,9 @@ import {
   type BranchStateSummary,
 } from "./ThreadDetailsBranch.logic";
 import { ThreadDetailsBranchBasePicker } from "./ThreadDetailsBranchBasePicker";
+import { ThreadDetailsBranchModels, useBranchModelChoices } from "./ThreadDetailsBranchModels";
+import { resolveBranchModelRuntime, supportsBranchTasks } from "./branchModels.logic";
+import { providerInstanceEntriesFor } from "~/providerInstances";
 import { ThreadDetailsControl } from "~/components/chat/ThreadDetailsControl";
 import { ThreadDetailsSection } from "~/components/chat/ThreadDetailsSection";
 
@@ -232,6 +238,8 @@ export function ThreadDetailsBranch({
         });
   const prDetail = useEnvironmentQuerySelector(prDetailAtom, selectEnvironmentQueryData);
   const [baseOverride, setBaseOverride] = useBranchBaseOverride(`${environmentId}:${threadId}`);
+  const providers = useAtomValue(serverEnvironment.providersValueAtom(environmentId));
+  const [modelChoices, setModelChoice] = useBranchModelChoices(environmentId);
 
   if (gitCwd === null || status?.isRepo === false) return null;
   if (status === null && resolvedBranch === null) return null;
@@ -293,13 +301,28 @@ export function ThreadDetailsBranch({
             ? gt`Terminal indisponível nesta conversa.`
             : null;
 
+  const modelEntries =
+    serverConfig === undefined
+      ? []
+      : providerInstanceEntriesFor(providers ?? [], serverConfig.settings, projectId).filter(
+          supportsBranchTasks,
+        );
+
   const runBranchAgent = (action: BranchAgentAction) => {
-    if (baseBranch === null || resolvedBranch === null) return;
+    if (baseBranch === null || resolvedBranch === null || serverConfig === undefined) return;
     onRunBranchAgent?.({
       action,
       branch: resolvedBranch,
       baseBranch,
       pullRequestUrl: openPr === null ? null : (displayedPr.currentLink?.url ?? null),
+      models: {
+        commit: resolveBranchModelRuntime(modelChoices.commit, modelEntries, serverConfig.settings),
+        conflict: resolveBranchModelRuntime(
+          modelChoices.conflict,
+          modelEntries,
+          serverConfig.settings,
+        ),
+      },
     });
   };
 
@@ -316,11 +339,26 @@ export function ThreadDetailsBranch({
       data-thread-details-compact-rows
     >
       <div className="flex flex-col">
-        {summary !== null && badgeLabel !== null ? (
-          <div className="flex min-w-0 items-center px-2.5">
-            <Badge variant={summary.tone} className="max-w-full">
-              <span className="truncate tabular-nums">{badgeLabel}</span>
-            </Badge>
+        {(summary !== null && badgeLabel !== null) || showPull || showPush ? (
+          <div className="flex min-w-0 items-center gap-1.5 px-2.5">
+            {summary !== null && badgeLabel !== null ? (
+              <Badge variant={summary.tone} className="min-w-0 shrink">
+                <SharedTooltipTrigger
+                  render={<span className="truncate tabular-nums" />}
+                  label={badgeLabel}
+                >
+                  {badgeLabel}
+                </SharedTooltipTrigger>
+              </Badge>
+            ) : null}
+            {showPull || showPush ? (
+              <ThreadDetailsBranchModels
+                environmentId={environmentId}
+                entries={modelEntries}
+                choices={modelChoices}
+                onChange={setModelChoice}
+              />
+            ) : null}
           </div>
         ) : null}
 
@@ -342,7 +380,7 @@ export function ThreadDetailsBranch({
                 onClick={() => runBranchAgent("pull-base")}
                 detail={
                   disabledReason ??
-                  gt`Traz ${{ base: baseBranch }} para esta branch com git no terminal; o Codex só entra se houver conflito.`
+                  gt`Traz ${{ base: baseBranch }} para esta branch com git no terminal; a IA só entra se houver conflito.`
                 }
                 title={gt`Pull de ${{ base: baseBranch }}`}
               />
@@ -355,7 +393,7 @@ export function ThreadDetailsBranch({
                 onClick={() => runBranchAgent("push-base")}
                 detail={
                   disabledReason ??
-                  gt`Faz commit, atualiza e integra em ${{ base: baseBranch }} com git; o Codex só escreve a mensagem do commit e resolve conflitos. Se der certo, encerra a thread e avisa.`
+                  gt`Faz commit, atualiza e integra em ${{ base: baseBranch }} com git; a IA só escreve a mensagem do commit e resolve conflitos. Se der certo, move a thread para Concluídas e avisa.`
                 }
                 title={gt`Push para ${{ base: baseBranch }}`}
               />
@@ -414,13 +452,12 @@ function useBranchBaseOverride(key: string): [string | null, (branch: string | n
   const [state, setState] = useState(() => ({ key, value: readBranchBaseOverride(key) }));
   const value = state.key === key ? state.value : readBranchBaseOverride(key);
   const update = (branch: string | null) => {
+    setState({ key, value: branch });
     try {
       if (branch === null) window.localStorage.removeItem(BRANCH_BASE_STORAGE_PREFIX + key);
       else window.localStorage.setItem(BRANCH_BASE_STORAGE_PREFIX + key, branch);
     } catch {
       return;
-    } finally {
-      setState({ key, value: branch });
     }
   };
   return [value, update];

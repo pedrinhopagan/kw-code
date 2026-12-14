@@ -4111,6 +4111,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           markerIndex: index,
                           threadByKey,
                           projectOf,
+                          collapsedIds: projectClusters.collapsedIds,
                         });
                         items.push(
                           <SidebarProjectCluster

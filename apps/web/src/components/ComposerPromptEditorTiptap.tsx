@@ -514,7 +514,10 @@ const ComposerModelExtension = Node.create({
   addProseMirrorPlugins() {
     return [
       new Plugin({
-        appendTransaction: (_transactions, _old, state) => settlePendingModelChips(state),
+        appendTransaction: (transactions, _old, state) =>
+          transactions.some((transaction) => transaction.getMeta("preventUpdate"))
+            ? null
+            : settlePendingModelChips(state),
       }),
     ];
   },
@@ -1459,7 +1462,15 @@ function ComposerPromptEditorTiptapInner(
       literalText ||
       isInCode(updated.view) ||
       [updated.state.selection.$from.nodeBefore, updated.state.selection.$from.nodeAfter].some(
-        (node) => node?.isInline && node.isAtom && !node.isText && node.type.name !== "hardBreak",
+        (node) =>
+          node?.isInline &&
+          node.isAtom &&
+          !node.isText &&
+          node.type.name !== "hardBreak" &&
+          !(
+            node.type.name === "composer-model" &&
+            isPendingModelMentionSource(String(node.attrs.source))
+          ),
       );
     readCallbacks().onChange(
       nextValue,

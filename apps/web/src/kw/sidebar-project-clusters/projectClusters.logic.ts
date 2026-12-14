@@ -92,17 +92,18 @@ export function clusterRowsByProject(input: {
     }
     if (cluster[0] !== thread) continue;
     const clusterId = `${section}:${project}`;
-    const hidden =
-      isProjectClusterCollapsed(input.collapsedIds, clusterId) &&
-      !cluster.some((member) => threadKeyOf(member) === input.routeRowThreadKey);
+    const collapsed = isProjectClusterCollapsed(input.collapsedIds, clusterId);
     const rows: SidebarListItem[] = [
       { kind: "marker", marker: `${PROJECT_MARKER_PREFIX}${clusterId}` },
-      ...cluster.map((member): SidebarListItem => ({
-        kind: "thread",
-        key: threadKeyOf(member),
-        section,
-        ...(hidden ? { hidden: true as const } : {}),
-      })),
+      ...cluster.map((member): SidebarListItem => {
+        const memberKey = threadKeyOf(member);
+        return {
+          kind: "thread",
+          key: memberKey,
+          section,
+          ...(collapsed && memberKey !== input.routeRowThreadKey ? { hidden: true as const } : {}),
+        };
+      }),
     ];
     if (rankOf) clusters.push({ project, rows });
     else loose.push(...rows);
@@ -163,20 +164,20 @@ export function projectClusterMembers(input: {
   markerIndex: number;
   threadByKey: ReadonlyMap<string, EnvironmentThreadShell>;
   projectOf: (thread: EnvironmentThreadShell) => string;
+  collapsedIds: ReadonlyArray<string>;
 }): { threads: EnvironmentThreadShell[]; collapsed: boolean } {
   const marker = input.items[input.markerIndex];
   const threads: EnvironmentThreadShell[] = [];
-  let collapsed = false;
   if (marker?.kind !== "marker" || !isProjectClusterMarker(marker.marker)) {
-    return { threads, collapsed };
+    return { threads, collapsed: false };
   }
   const clusterId = projectClusterId(marker.marker);
+  const collapsed = isProjectClusterCollapsed(input.collapsedIds, clusterId);
   const clusterProject = clusterId.slice(clusterId.indexOf(":") + 1);
   for (const next of input.items.slice(input.markerIndex + 1)) {
     if (next.kind !== "thread" || next.group !== undefined) break;
     const thread = input.threadByKey.get(next.key);
     if (!thread || input.projectOf(thread) !== clusterProject) break;
-    collapsed = next.hidden === true;
     threads.push(thread);
   }
   return { threads, collapsed };

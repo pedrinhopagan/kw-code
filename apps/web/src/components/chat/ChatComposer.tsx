@@ -2593,6 +2593,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   };
   const onSelectComposerItemStable = useStableCallback(onSelectComposerItem);
 
+  const dismissComposerMenu = (trigger: ComposerTrigger | null) => {
+    const item = composerMenuItemsRef.current[0];
+    if (trigger?.kind !== "model" || item?.type !== "model-effort") {
+      dismissComposerTrigger(trigger);
+      return;
+    }
+    const replacement = formatComposerModelEffortMention(item.instanceId, item.model, null);
+    applyPromptReplacement(
+      trigger.rangeStart,
+      extendReplacementRangeForTrailingSpace(promptRef.current, trigger.rangeEnd, replacement),
+      replacement,
+    );
+  };
+
   const onComposerMenuItemHighlighted = (itemId: string | null) => {
     setComposerHighlightedItemId(itemId);
     setComposerHighlightedSearchKey(composerMenuSearchKey);
@@ -3019,7 +3033,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       setComposerCursor,
       setComposerTrigger,
       setComposerHighlightedItemId,
-      dismissComposerTrigger,
+      dismissComposerTrigger: dismissComposerMenu,
       nudgeComposerMenuHighlight,
       onSelectComposerItem,
       resolveActiveComposerTrigger,

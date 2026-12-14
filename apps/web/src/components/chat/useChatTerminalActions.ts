@@ -214,6 +214,9 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       preferNewTerminal?: boolean;
       rememberAsLastInvoked?: boolean;
       shellHistory?: "preserve" | "suppress";
+      // #region kw:branch-actions
+      terminalId?: string;
+      // #endregion kw:branch-actions
     },
   ) => {
     if (!hasTerminalWriteAccess() || !activeThreadId || !activeProject || !activeThread) return;
@@ -262,6 +265,11 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       ...(reusableTerminalId === null
         ? { size: { cols: SCRIPT_TERMINAL_COLS, rows: SCRIPT_TERMINAL_ROWS } }
         : { terminalId: reusableTerminalId }),
+      // #region kw:branch-actions
+      ...(reusableTerminalId === null && options?.terminalId
+        ? { terminalId: options.terminalId }
+        : {}),
+      // #endregion kw:branch-actions
       location: { cwd: targetCwd, worktreePath: targetWorktreePath },
       stopOnSettle: script.stopOnSettle ?? false,
       ...(options?.env ? { extraEnv: options.env } : {}),
