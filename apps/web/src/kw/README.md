@@ -2,7 +2,7 @@
 
 Este diretório guarda as construções do fork `pedrinhopagan/kw-code` sobre o T3 Code. Elas **devem sobreviver a todo update do T3**. Ao resolver conflito, nunca descarte código daqui nem de uma região `kw:`.
 
-O fork roda como frontend personalizado. O app instalado (`t3code-nightly-bin`) carrega `apps/web/dist` em **View → Use Custom Frontend…**, e o servidor continua sendo o do nightly. Por isso só mudanças em `apps/web` têm efeito; mudanças em `apps/server` ou `packages/` não chegam ao app.
+O app que o atalho `t3code` abre é um build desta worktree (`t3code-dev-build`, instalado em `~/.local/opt/t3code-dev`), com servidor e frontend do fork. Ele também carrega `apps/web/dist` em **View → Use Custom Frontend…**, então mudanças só em `apps/web` aparecem com `vp build` e um recarregar; mudanças em `apps/server` ou `packages/` pedem `t3code-dev-build` e reiniciar o app.
 
 ## Regras
 
@@ -13,7 +13,7 @@ O fork roda como frontend personalizado. O app instalado (`t3code-nightly-bin`) 
    - `kw:imports` agrupa os imports de módulos `~/kw/...`.
    - Região vazia (abre e fecha sem nada entre elas) marca uma linha do T3 removida de propósito.
 3. Toda linha adicionada ou removida em arquivo do T3 fica dentro de uma região. O `check-regions.mjs` confere isso.
-4. A branch `kw/custom-frontend` é **um único commit** sobre a tag nightly que corresponde ao app instalado.
+4. Esta worktree fica sempre na branch `kw/custom-frontend`. Mudanças do fork entram nela por commit; o T3 entra por merge de uma tag nightly.
 
 ## Features
 
@@ -43,7 +43,7 @@ grep -rn "#region kw:" apps/web/src --include=*.ts --include=*.tsx | grep -v "ap
 
 ## Protocolo para agente de IA resolvendo conflito
 
-Durante `git rebase`, **"ours" é o T3 novo e "theirs" é o commit do fork**. Não use `--ours`/`--theirs` no arquivo inteiro.
+Durante o merge da tag, **"ours" é o fork e "theirs" é o T3 novo**. Não use `--ours`/`--theirs` no arquivo inteiro.
 
 1. Conflito em arquivo de `apps/web/src/kw/`: o T3 não tem esses arquivos; fique com a versão do fork.
 2. Conflito em arquivo do T3:
@@ -51,32 +51,31 @@ Durante `git rebase`, **"ours" é o T3 novo e "theirs" é o commit do fork**. N�
    - reaplique cada região `kw:` do fork sobre o código novo, adaptando nomes que o T3 renomeou ou mudou de lugar;
    - nunca apague uma região nem perca uma mudança do T3 fora dela.
 3. Se o T3 mudou uma linha que o fork copiou para dentro de uma região, leve a mudança para a cópia. Os casos atuais:
-   - os controles de fala em `composerSpeechControls` (`ChatComposer.tsx`);
+   - o grupo esquerdo do rodapé do composer, que leva `speechControls` do T3 (`ChatComposer.tsx`);
    - o corpo do drop de threads em `attachThreadContextRefs` (`ChatComposer.tsx`);
    - a chave `sidebarListItemsKey` (`Sidebar.tsx`);
    - a expressão `compactBeforeSend` (`ChatView.logic.ts`);
    - o `onOpen` e o `openInEditorMenuLabel` do link de arquivo (`ChatMarkdown.tsx`).
 4. Se o ponto de encaixe sumiu (componente removido ou fluxo refeito), procure o equivalente no T3 novo. Se não houver, pare e pergunte ao dono do fork antes de remover a feature.
-5. Rode a validação abaixo antes de `git rebase --continue`.
+5. Rode a validação abaixo antes de commitar o merge.
 
 ## Atualizar para um nightly novo
 
 ```bash
+git status --short apps packages
 git fetch origin --tags
 v=$(pacman -Q t3code-nightly-bin | awk '{print $2}' | sed 's/_/-/; s/-[0-9]*$//')
-base=$(git describe --tags --abbrev=0 --match 'v*nightly*')
-git reset --soft "$base" && git commit -m "feat(web): fork kw"
-git rebase --onto "v$v" "$base"
+git merge "v$v"
 ```
 
-Use a tag do app instalado, não o `main` do T3: o frontend precisa falar o mesmo protocolo do servidor que o app traz. O `rerere` fica ligado (`git config rerere.enabled true`) para reaproveitar resoluções já feitas.
+Comece com a árvore limpa: commite o trabalho pendente antes do merge. Use a tag do app instalado, não o `main` do T3. O `rerere` fica ligado (`git config rerere.enabled true`) para reaproveitar resoluções já feitas. Depois da validação, rode `t3code-dev-build` e reinicie o app.
 
 ## Validação
 
 ```bash
 node apps/web/src/kw/check-regions.mjs "$(git describe --tags --abbrev=0 --match 'v*nightly*')"
 cd apps/web
-vp run typecheck
+pnpm exec effect-tsgo tsrs --noEmit -p .
 vp test run --project unit src/components/chat/threadDetailsItems.test.ts src/components/ChatView.logic.test.ts src/components/Sidebar.logic.test.ts
 vp build
 ```
@@ -85,11 +84,10 @@ Depois do build, recarregue o app para ele ler o `apps/web/dist` novo.
 
 ## Salvar
 
-A branch `kw/custom-frontend` é um único commit sobre a tag do nightly. Depois de validar, junte a mudança a esse commit e envie ao fork pelo remoto `fork` (SSH):
+Depois de validar, commite em `kw/custom-frontend` e envie ao fork pelo remoto `fork` (SSH):
 
 ```bash
-git add -A apps/web && git commit --amend --no-edit
-git push --force-with-lease fork kw/custom-frontend
+git push fork kw/custom-frontend
 ```
 
 Este checkout é uma worktree de `/mnt/data/Projects/t3code`, um clone parcial (`--filter=blob:none`): comandos que leem muitos arquivos antigos baixam o conteúdo sob demanda e podem demorar.
