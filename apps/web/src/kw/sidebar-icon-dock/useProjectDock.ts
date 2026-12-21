@@ -20,6 +20,9 @@ const SEED_PROJECTS: ReadonlyArray<DockEntry> = [
     "mcp:bee2d1de-57e7-4f28-963b-f15b85c33ca9",
     "9434c321-020d-4727-8699-6c811e0ec148",
     "ba38730a-057f-4242-8a6f-da8f4228fd49",
+    "mcp:5637ed1d-15bd-4736-a46d-df74c909781b",
+    "8eed351a-76c0-46e3-9115-30dee0af0ad1",
+    "3983948f-1299-442f-8457-08c8ee4e2357",
   ].map((id) => ({ project: `${SEED_ENVIRONMENT}:${id}`, threadId: null, draftId: null })),
 ];
 
