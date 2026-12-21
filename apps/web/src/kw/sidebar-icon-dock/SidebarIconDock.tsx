@@ -162,14 +162,14 @@ export function SidebarIconDock(props: {
       {...{ [ICON_DOCK_ATTRIBUTE]: "true" }}
       {...threadContextDropTargetProps()}
       className={cn(
-        "mt-1 flex min-h-10 flex-wrap gap-1 rounded-lg transition-colors",
+        "mt-1 grid min-h-10 grid-cols-[repeat(auto-fit,minmax(2.25rem,1fr))] gap-1 rounded-lg transition-colors",
         empty && !props.dragging && "hidden",
         props.dragging &&
           "outline-1 -outline-offset-1 outline-dashed outline-sidebar-border data-thread-context-over:bg-sidebar-row-hover data-thread-context-over:outline-primary",
       )}
     >
       {empty ? (
-        <div className="flex h-10 flex-1 items-center justify-center text-xs text-sidebar-muted-foreground">
+        <div className="col-span-full flex h-10 items-center justify-center text-xs text-sidebar-muted-foreground">
           {gt`Solte aqui para fixar o projeto`}
         </div>
       ) : null}
@@ -275,7 +275,7 @@ export function SidebarIconDock(props: {
                           void showMenu({ x: event.clientX, y: event.clientY }, event);
                         }}
                         className={cn(
-                          "relative flex size-10 shrink-0 cursor-pointer [&_img]:pointer-events-none items-center justify-center rounded-lg outline-none transition-colors hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                          "relative flex h-10 w-full cursor-pointer [&_img]:pointer-events-none items-center justify-center rounded-lg outline-none transition-colors hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                           open && "bg-sidebar-control-surface",
                           active && "bg-sidebar-row-active ring-1 ring-inset ring-sidebar-border",
                           dot === "unread" && "ring-1 ring-inset ring-success",
@@ -341,7 +341,7 @@ function SortableDockItem(props: { id: string; children: ReactNode }) {
     <div
       ref={setNodeRef}
       {...listeners}
-      className={cn("shrink-0", isDragging && "relative z-40 opacity-80")}
+      className={cn("min-w-0", isDragging && "relative z-40 opacity-80")}
       style={{ transform: CSS.Translate.toString(transform), transition }}
     >
       {props.children}
