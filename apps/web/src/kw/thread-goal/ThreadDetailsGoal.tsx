@@ -213,16 +213,16 @@ function BackgroundWorkChip({ summary }: { readonly summary: ThreadBackgroundWor
   const label =
     summary.subagentCount > 0 && summary.otherTaskCount > 0
       ? gt`${plural(
-          { count: summary.subagentCount },
+          { subagents: summary.subagentCount },
           {
-            one: part`${{ count: summary.subagentCount }} agente`,
-            other: part`${{ count: summary.subagentCount }} agentes`,
+            one: part`${{ subagents: summary.subagentCount }} agente`,
+            other: part`${{ subagents: summary.subagentCount }} agentes`,
           },
         )} · ${plural(
-          { count: summary.otherTaskCount },
+          { tasks: summary.otherTaskCount },
           {
-            one: part`${{ count: summary.otherTaskCount }} tarefa`,
-            other: part`${{ count: summary.otherTaskCount }} tarefas`,
+            one: part`${{ tasks: summary.otherTaskCount }} tarefa`,
+            other: part`${{ tasks: summary.otherTaskCount }} tarefas`,
           },
         )}`
       : summary.subagentCount > 0
