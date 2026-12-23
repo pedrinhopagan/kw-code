@@ -115,6 +115,9 @@ import {
   saveUsagePagePreferences,
   type UsagePagePreferences,
 } from "./usagePagePreferences";
+// #region kw:imports
+import { OpenUsageWindowButton } from "~/kw/usage-window/OpenUsageWindowButton";
+// #endregion kw:imports
 
 function isUsageWindowDays(value: number): value is UsagePagePreferences["windowDays"] {
   return WINDOW_OPTIONS.some((option) => option.days === value);
@@ -487,6 +490,9 @@ export function UsagePage() {
         >
           <RefreshIcon size="sm" refreshing={isRefreshing} />
         </Button>
+        {/* #region kw:usage-window */}
+        <OpenUsageWindowButton onOpened={() => modalActionsRef.current?.close()} />
+        {/* #endregion kw:usage-window */}
         <AppRouteModalClose />
       </div>
     </>

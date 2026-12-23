@@ -67,6 +67,9 @@ import { readProject } from "../state/entities";
 import { getDesktopSnapShotBridge } from "../lib/desktopSnapShot";
 import { isChunkLoadError } from "../lib/chunkReloadGuard";
 import { shouldResumeSnapShotSetupOnStartup } from "../lib/snapShotSetupResume";
+// #region kw:imports
+import { UsageWindowHost } from "~/kw/usage-window/UsageWindowHost";
+// #endregion kw:imports
 
 // Confirming a hosted pairing link strips its token from the URL, which reloads the routes; the
 // page must stay on its result instead of falling through to the hosted app.
@@ -229,6 +232,9 @@ function RootRouteBranch() {
       </AppSidebarLayout>
       {/* Beside the layout, so a pop-out does not read the main window's sidebar state. */}
       <ThreadPopoutHost />
+      {/* #region kw:usage-window */}
+      <UsageWindowHost />
+      {/* #endregion kw:usage-window */}
     </CommandPalette>
   );
 

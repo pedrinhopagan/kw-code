@@ -360,3 +360,13 @@ export function closeThreadPopout(threadRef: ScopedThreadRef): void {
   popout.stopMirroringStyles();
   popout.window.close();
 }
+
+// #region kw:usage-window
+export {
+  createPopoutContainer,
+  makeNodesWithThisDocument,
+  mirrorDocumentStyles,
+  stylesLoaded,
+  trackWindowButtons,
+};
+// #endregion kw:usage-window
