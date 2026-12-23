@@ -10,13 +10,15 @@ import { PortalContainerContext } from "~/components/ui/portal-container";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { SharedTooltipProvider } from "~/components/ui/shared-tooltip";
-import { UsageLimitsSection } from "~/components/usage/UsageLimitsPooled";
+import { UsageLimitsSection } from "~/components/usage/UsageLimits";
 import { OwnerWindowContext } from "~/lib/ownerWindow";
 import { environmentPresentations } from "~/state/presentation";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { ThreadNotices } from "./ThreadNotices";
 import { closeUsageWindow, useUsageWindowStore } from "./usageWindowStore";
+
+const NO_HIDDEN_PROVIDERS: ReadonlySet<never> = new Set();
 
 function useLimitsRefresh() {
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
@@ -84,7 +86,11 @@ function UsageWindowPage() {
       </header>
       <ScrollArea className="min-h-0 flex-1" observeContent>
         <div className="flex min-w-0 flex-col gap-6 px-5 pt-5 pb-6">
-          <UsageLimitsSection now={refreshedAt} accessPrompts={[]} />
+          <UsageLimitsSection
+            selectedEnvironmentIds={null}
+            hiddenProviders={NO_HIDDEN_PROVIDERS}
+            now={refreshedAt}
+          />
           <ThreadNotices />
         </div>
       </ScrollArea>

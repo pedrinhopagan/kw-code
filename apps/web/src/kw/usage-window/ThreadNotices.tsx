@@ -1,4 +1,5 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { useRouter } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 
@@ -10,7 +11,6 @@ import { useNowMinute } from "~/hooks/useNowMinute";
 import { useDelegatedUnderParent, useProjects, useVisibleThreadShells } from "~/state/entities";
 import { revealThreadPopout } from "~/threadPopoutStore";
 import { buildThreadRouteParams } from "~/threadRoutes";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
 import { collectThreadNotices, type ThreadNotice } from "./threadNotices.logic";
 
 export function ThreadNotices() {
@@ -78,7 +78,7 @@ export function ThreadNotices() {
                     </span>
                   </span>
                   <span className="shrink-0 text-xs leading-5 text-muted-foreground tabular-nums">
-                    {formatRelativeTimeLabel(notice.at, Date.parse(now), m)}
+                    {formatRelativeTimeLabel(notice.at, m, Date.parse(now))}
                   </span>
                 </button>
               </li>

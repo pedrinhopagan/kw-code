@@ -2,9 +2,10 @@ import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts"
 import { useGT } from "gt-react";
 import { createContext, use, type ReactNode } from "react";
 
-import { WorkspaceMutationIdContext } from "~/components/chat/ChatMarkdownMedia";
 import { ProviderInstanceIcon, providerTextColor } from "~/components/chat/ProviderInstanceIcon";
+import { ThreadWorkspaceMutationIdProvider } from "~/components/chat/ThreadWorkspaceReaders";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import type { ThreadWorkspace } from "~/hooks/useWorkspaceRevision";
 import { cn } from "~/lib/utils";
 import type { ProviderInstanceEntry } from "~/providerInstances";
 
@@ -13,14 +14,14 @@ type PickModel = (instanceId: ProviderInstanceId, model: string) => void;
 const HandoffModelPickContext = createContext<PickModel | null>(null);
 
 export function TimelineContexts(props: {
-  readonly workspaceMutationId: string | null | undefined;
+  readonly workspace: ThreadWorkspace;
   readonly pickModel: PickModel | null;
   readonly children: ReactNode;
 }) {
   return (
-    <WorkspaceMutationIdContext value={props.workspaceMutationId}>
+    <ThreadWorkspaceMutationIdProvider workspace={props.workspace}>
       <HandoffModelPickContext value={props.pickModel}>{props.children}</HandoffModelPickContext>
-    </WorkspaceMutationIdContext>
+    </ThreadWorkspaceMutationIdProvider>
   );
 }
 

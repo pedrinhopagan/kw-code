@@ -14,7 +14,7 @@ import {
 import { useState, type ReactNode } from "react";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
-import { useDelegatedUnderParent, useProjects, useThreadShells } from "~/state/entities";
+import { useDelegatedUnderParent, useProjects, useQuietThreadShells } from "~/state/entities";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { ProjectFavicon } from "~/components/ProjectFavicon";
 import { Button } from "~/components/ui/button";
@@ -99,7 +99,7 @@ export function ComposerThreadTagPicker(props: ComposerThreadTagPickerProps) {
 
 function TagPickerContent(props: ComposerThreadTagPickerProps & { readonly onDone: () => void }) {
   const gt = useGT();
-  const threads = useThreadShells();
+  const threads = useQuietThreadShells();
   const projects = useProjects();
   const delegatedUnderParent = useDelegatedUnderParent();
   const [query, setQuery] = useState("");

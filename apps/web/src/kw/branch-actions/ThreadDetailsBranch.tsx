@@ -1,4 +1,5 @@
 import { findProjectForChangeRequest } from "@t3tools/client-runtime/change-request-links";
+import { resolveCheckoutBranch } from "@t3tools/client-runtime/checkout-branch";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
@@ -177,7 +178,10 @@ export function ThreadDetailsBranch({
     envMode,
     activeWorktreePath: worktreePath,
     activeThreadBranch,
-    currentGitBranch: status === null ? undefined : status.refName,
+    currentGitBranch: resolveCheckoutBranch(
+      status,
+      refs.find((refName) => refName.current)?.name ?? activeThreadBranch,
+    ),
   });
 
   const branchPrBranch = resolveBranchToolbarPrBranch({
