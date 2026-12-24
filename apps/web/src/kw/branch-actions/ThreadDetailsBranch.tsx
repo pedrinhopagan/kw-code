@@ -3,13 +3,9 @@ import { resolveCheckoutBranch } from "@t3tools/client-runtime/checkout-branch";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type ProjectId,
-  type PullRequestRef,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import { GitCompareArrowsIcon } from "lucide-react";

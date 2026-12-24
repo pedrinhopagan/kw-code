@@ -1,12 +1,14 @@
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
 import type {
-  ChatAttachment,
-  OrchestrationMessageContext,
   OrchestrationV2PendingBackgroundTask,
   OrchestrationV2ProjectedTurnItem,
-  PullRequestState,
+} from "@t3tools/contracts/orchestrationV2";
+import type { PullRequestState } from "@t3tools/contracts/pullRequest";
+import type {
   ThreadLinkedPullRequest,
   ThreadPullRequestLink,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadPullRequest";
 import {
   resolveThreadConnectionStatus,
   type EnvironmentThreadShell,

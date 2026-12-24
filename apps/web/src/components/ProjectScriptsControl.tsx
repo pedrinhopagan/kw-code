@@ -3,12 +3,10 @@ import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
 // #region kw:imports
 import { PanelScriptsList } from "~/kw/panel-scripts/PanelScriptsList";
 // #endregion kw:imports
-import {
-  AuthSettingsWriteScope,
-  type EnvironmentId,
-  type ProjectScript,
-  type T3ProjectFileScript,
-} from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectScript } from "@t3tools/contracts/project";
+import type { T3ProjectFileScript } from "@t3tools/contracts/t3ProjectFile";
 import { useAtomValue } from "@effect/atom-react";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import {

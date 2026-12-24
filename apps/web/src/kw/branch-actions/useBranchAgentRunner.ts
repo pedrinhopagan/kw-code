@@ -1,4 +1,5 @@
-import type { ProjectScript, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ProjectScript } from "@t3tools/contracts/project";
 import { useGT } from "gt-react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";

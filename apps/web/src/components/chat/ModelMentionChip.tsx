@@ -1,10 +1,11 @@
 import { useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import { isReasoningSelect } from "@t3tools/client-runtime/model-traits";
-import type { EnvironmentId, ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { getProviderOptionDescriptors } from "@t3tools/shared/model";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useState, type CSSProperties, type ReactNode } from "react";
 
 import { getProviderModelCapabilities } from "~/providerModels";

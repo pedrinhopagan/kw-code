@@ -1,4 +1,5 @@
-import { ProviderInstanceId, type ServerSettings } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 
 import type { ProviderInstanceEntry } from "~/providerInstances";
 

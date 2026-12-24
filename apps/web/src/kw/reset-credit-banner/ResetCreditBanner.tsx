@@ -1,10 +1,10 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
-  EnvironmentId,
-  ProviderInstanceId,
-  ServerProvider,
   ServerProviderResetCredits,
   UsageLimitSourceSnapshots,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerUsageLimits";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { useGT } from "gt-react";
 import { RotateCcwIcon, XIcon } from "lucide-react";
 import { useState } from "react";

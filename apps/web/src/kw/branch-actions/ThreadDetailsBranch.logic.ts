@@ -1,11 +1,10 @@
 import { branchAgentAnimationEnv, branchAgentScript } from "./branchAgentTerminal";
 import type { BranchModelRuntimes } from "./branchModels.logic";
+import type { VcsRef, VcsStatusResult } from "@t3tools/contracts/git";
 import type {
   PullRequestBaseComparison,
   PullRequestMergeability,
-  VcsRef,
-  VcsStatusResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/pullRequest";
 
 export type ThreadBranchBaseSource = "pr" | "default" | "fallback" | "manual";
 

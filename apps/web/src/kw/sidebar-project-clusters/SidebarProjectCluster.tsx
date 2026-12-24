@@ -1,7 +1,7 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { ChevronRightIcon } from "lucide-react";
 import type { ComponentProps, MouseEvent, ReactNode } from "react";
-import type { ContextMenuSource } from "@t3tools/contracts";
+import type { ContextMenuSource } from "@t3tools/contracts/ipc";
 import { contextMenuSourceOf } from "~/contextMenuSource";
 import { ProjectFavicon } from "~/components/ProjectFavicon";
 import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "~/components/Sidebar.logic";

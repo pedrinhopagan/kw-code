@@ -1,4 +1,5 @@
-import type { ProjectScript, T3ProjectFileScript } from "@t3tools/contracts";
+import type { ProjectScript } from "@t3tools/contracts/project";
+import type { T3ProjectFileScript } from "@t3tools/contracts/t3ProjectFile";
 import { useGT } from "gt-react";
 import { DownloadIcon, PlusIcon, SettingsIcon } from "lucide-react";
 import { ThreadDetailsControl } from "~/components/chat/ThreadDetailsControl";
