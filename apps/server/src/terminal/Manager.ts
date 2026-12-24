@@ -5130,7 +5130,9 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       Effect.gen(function* () {
         const sessions = yield* sessionsForThread(input.threadId);
         yield* Effect.forEach(
-          sessions.filter((session) => session.stopOnSettle),
+          // #region kw:settle-closes-terminals
+          sessions,
+          // #endregion kw:settle-closes-terminals
           (session) => closeSession(input.threadId, session.terminalId, false),
           { discard: true },
         );

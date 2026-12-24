@@ -1222,7 +1222,9 @@ it.layer(
   );
 
   it.effect(
-    "closes idle shells and opted-in actions on settlement without stopping other commands",
+    // #region kw:settle-closes-terminals
+    "closes every terminal of the settled thread and keeps other threads running",
+    // #endregion kw:settle-closes-terminals
     () =>
       Effect.gen(function* () {
         const { manager, ptyAdapter } = yield* createManager(5, {
@@ -1256,16 +1258,15 @@ it.layer(
         ]);
         yield* manager.open(openInput({ terminalId: "managed-dev", stopOnSettle: false }));
         yield* manager.closeOnSettle({ threadId: "thread-1" });
-        expect(ptyAdapter.processes[4]?.killed).toBe(false);
-        yield* manager.open(openInput({ terminalId: "managed-dev", stopOnSettle: true }));
-        yield* manager.closeOnSettle({ threadId: "thread-1" });
+        // #region kw:settle-closes-terminals
         expect(ptyAdapter.processes.map((process) => process.killed)).toEqual([
           true,
-          false,
-          false,
+          true,
+          true,
           false,
           true,
         ]);
+        // #endregion kw:settle-closes-terminals
       }),
   );
 
@@ -1317,7 +1318,9 @@ it.layer(
     }).pipe(Effect.provide(TestClock.layer())),
   );
 
-  it.effect("keeps a shell with a childless shell-named foreground job running on settle", () =>
+  // #region kw:settle-closes-terminals
+  it.effect("closeIdle keeps a shell with a childless shell-named foreground job running", () =>
+    // #endregion kw:settle-closes-terminals
     Effect.gen(function* () {
       const { manager, ptyAdapter } = yield* createManager(5, {
         shellResolver: () => "/bin/bash",
@@ -1329,13 +1332,17 @@ it.layer(
       }).pipe(Effect.provide(layerWithHostPlatform("linux")));
       yield* manager.open(openInput());
 
-      yield* manager.closeOnSettle({ threadId: "thread-1" });
+      // #region kw:settle-closes-terminals
+      yield* manager.closeIdle({ threadId: "thread-1" });
+      // #endregion kw:settle-closes-terminals
 
       expect(ptyAdapter.processes[0]?.killed).toBe(false);
     }),
   );
 
-  it.effect("keeps a nested PowerShell running when its thread settles", () =>
+  // #region kw:settle-closes-terminals
+  it.effect("closeIdle keeps a nested PowerShell running", () =>
+    // #endregion kw:settle-closes-terminals
     Effect.gen(function* () {
       const { manager } = yield* createManager(5, {
         shellResolver: () => "powershell.exe",
@@ -1347,7 +1354,9 @@ it.layer(
       const input = openInput();
       yield* manager.open(input);
 
-      yield* manager.closeOnSettle({ threadId: input.threadId });
+      // #region kw:settle-closes-terminals
+      yield* manager.closeIdle({ threadId: input.threadId });
+      // #endregion kw:settle-closes-terminals
 
       expect((yield* manager.listMetadata).map((terminal) => terminal.status)).toEqual(["running"]);
     }),
