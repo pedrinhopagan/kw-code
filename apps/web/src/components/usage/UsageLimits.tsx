@@ -40,7 +40,9 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
-import { UsageLimitsPooled } from "./UsageLimitsPooled";
+// #region kw:imports
+import { UsageLedgerLimits } from "~/kw/usage-ledger/UsageLedgerLimits";
+// #endregion kw:imports
 import { formatResetsIn, resetCreditChoices } from "@t3tools/shared/usageLimitsCopy";
 import { PROVIDER_PRESENTATION } from "./usageProviders";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -433,5 +435,7 @@ export function UsageLimitsSection({
       ];
     }),
   );
-  return <UsageLimitsPooled presentations={selected} now={now} />;
+  // #region kw:usage-ledger
+  return <UsageLedgerLimits presentations={selected} now={now} />;
+  // #endregion kw:usage-ledger
 }
