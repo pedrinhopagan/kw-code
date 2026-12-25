@@ -45,6 +45,9 @@ import { useEnvironmentQuery } from "~/state/query";
 import { useComposerPathSearch, useDebouncedValue, useThreadSearch } from "~/state/queries";
 import { rankPullRequestMatches } from "../pullRequest/pullRequestList.logic";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";
+// #region kw:imports
+import { matchProjectMentionItems } from "~/kw/project-mentions/projectMentions.logic";
+// #endregion kw:imports
 import { matchComposerModelEffortItems, matchComposerModelItems } from "./composerModelMentions";
 import type { ModelEsque } from "./providerIconUtils";
 import type { ProviderInstanceEntry } from "../../providerInstances";
@@ -378,6 +381,11 @@ export function useComposerMenuItems({
       );
       return dedupeSlashMenuItems(searchSlashCommandItems(slashCommandItems, query));
     }
+    // #region kw:project-mentions
+    if (composerTrigger.kind === "project") {
+      return matchProjectMentionItems(projects, environmentId, composerTrigger.query);
+    }
+    // #endregion kw:project-mentions
     if (composerTrigger.kind === "model") {
       return matchComposerModelEffortItems({
         instanceEntries: modelMentions.instanceEntries,
@@ -484,6 +492,11 @@ export function useComposerMenuItems({
     if (composerTriggerKind === "skill") {
       return gt`No skills found. Try / to browse provider commands.`;
     }
+    // #region kw:project-mentions
+    if (composerTriggerKind === "project") {
+      return gt`No matching project.`;
+    }
+    // #endregion kw:project-mentions
     if (composerTriggerKind === "model") {
       return gt`No matching model.`;
     }

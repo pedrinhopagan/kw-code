@@ -157,6 +157,10 @@ import { FileTagChipContent } from "./chat/FileTagChip";
 import { SkillChipPopover, skillPopoverDescription } from "./chat/SkillInlineText";
 import { AssistantCitationChip } from "./chat/AssistantCitationChip";
 import type { AssistantCitationSpeechTarget } from "./chat/AssistantCitationCommentEditor";
+// #region kw:imports
+import { parseComposerProjectLink } from "@t3tools/shared/composerTrigger";
+import { ProjectMentionChip } from "~/kw/project-mentions/ProjectMentionChip";
+// #endregion kw:imports
 import { HiddenThreadContext } from "./chat/backgroundThread";
 import {
   restoreComposerDraftEditorState,
@@ -438,6 +442,16 @@ function ComposerMentionNodeView({ node }: NodeViewProps) {
   const nativeDrag = useNativeFileDrag(actions.environmentId, () =>
     resolvePathLinkTarget(path, actions.cwd ?? ""),
   );
+  // #region kw:project-mentions
+  const source = String(node.attrs.source);
+  if (parseComposerProjectLink(source)) {
+    return (
+      <NodeViewWrapper as="span" className={CHIP_NODE_SELECTION_CLASS_NAME}>
+        <ProjectMentionChip environmentId={actions.environmentId} source={source} />
+      </NodeViewWrapper>
+    );
+  }
+  // #endregion kw:project-mentions
   const chip = (
     <ContextChip
       {...nativeDrag}

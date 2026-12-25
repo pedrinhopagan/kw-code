@@ -9,6 +9,9 @@ import {
 } from "./composerInlineTokens.ts";
 import { markdownMathRanges } from "./markdownMath.ts";
 import { serializeComposerFileLink } from "./composerTrigger.ts";
+// #region kw:imports
+import { serializeComposerProjectLink } from "./composerTrigger.ts";
+// #endregion kw:imports
 
 const collectComposerInlineTokens = (
   text: string,
@@ -196,6 +199,22 @@ describe("collectComposerInlineTokens", () => {
       ]);
     }
   });
+
+  // #region kw:project-mentions
+  it("reads a project link as a mention named by its title", () => {
+    for (const [title, root] of [
+      ["Sem Drama", "/mnt/data/sem drama (2)"],
+      ["A & B [x]_y", "C:\\work\\ab"],
+    ] as const) {
+      const source = serializeComposerProjectLink(title, root);
+      expect(collectComposerInlineTokens(`See ${source} now`)).toEqual([
+        { type: "mention", value: root, source, start: 4, end: 4 + source.length },
+      ]);
+      expect(composerFileLinksToPlainText(`See ${source} now`)).toBe(`See ${title} now`);
+    }
+    expect(collectComposerInlineTokens("[&Docs](docs/a) [&Web](https://a.b) x")).toEqual([]);
+  });
+  // #endregion kw:project-mentions
 
   it("keeps a file link chip when sentence punctuation follows it", () => {
     expect(collectComposerInlineTokens("Check [a.md](a.md). Thanks")).toEqual([

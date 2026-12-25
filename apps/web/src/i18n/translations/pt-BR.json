@@ -12671,6 +12671,8 @@
   "04e228d8ab05eeb2": "Falha ao copiar o SHA do commit",
   "10f133661b6c6ca9": "Copiar link: Painel direito ou conversa",
   "54ead94857ad52ea": "Nenhum modelo correspondente.",
+  "e66584d8e5217aab": "Nenhum projeto correspondente.",
+  "c20be66dca9715b0": ["Projeto ", ["label"]],
   "17d92bc7d0d96b75": "Trocar conta",
   "4dd0ee6dfdf759be": "Trocar modelo",
   "66e5380c7f054087": "Trocar effort",

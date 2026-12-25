@@ -1,5 +1,8 @@
 import { collectComposerContextReferences } from "./composerContextReferences.ts";
 import { composerFileLinkPath } from "./composerTrigger.ts";
+// #region kw:imports
+import { parseComposerProjectLink } from "./composerTrigger.ts";
+// #endregion kw:imports
 import { SCRIPT_PUNCTUATION } from "./markdownLinks.ts";
 import { fileBasename } from "./path.ts";
 
@@ -169,7 +172,11 @@ function collectMentionTokens(text: string): ComposerInlineToken[] {
     path = composerFileLinkPath(encodedPath, path);
     const separatorIndex = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
     const basename = separatorIndex >= 0 ? path.slice(separatorIndex + 1) : path;
-    if (!path || hasExternalScheme || label !== basename) {
+    // #region kw:project-mentions
+    const isProject =
+      parseComposerProjectLink(text.slice(match.index + prefix.length, match.end)) !== null;
+    if (!path || hasExternalScheme || (label !== basename && !isProject)) {
+      // #endregion kw:project-mentions
       continue;
     }
     const start = match.index + prefix.length;
@@ -427,7 +434,10 @@ export function composerFileLinksToPlainText(text: string): string {
   // The composer reads a link as a mention only before whitespace, so one may end the text.
   for (const token of collectMentionTokens(`${text} `)) {
     if (!token.source.startsWith("[")) continue;
-    result += text.slice(cursor, token.start) + fileBasename(token.value);
+    result += text.slice(cursor, token.start);
+    // #region kw:project-mentions
+    result += parseComposerProjectLink(token.source)?.title ?? fileBasename(token.value);
+    // #endregion kw:project-mentions
     cursor = token.end;
   }
   return result + text.slice(cursor);

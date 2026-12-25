@@ -255,6 +255,10 @@ import {
   threadPanelRoot,
 } from "./chat/ChatMarkdownMedia";
 import { MarkdownExternalLinkContent } from "./chat/MarkdownExternalLink";
+// #region kw:imports
+import { parseComposerProjectLink } from "@t3tools/shared/composerTrigger";
+import { ProjectMentionChip } from "~/kw/project-mentions/ProjectMentionChip";
+// #endregion kw:imports
 import { MarkdownFileLink } from "./chat/MarkdownFileLink";
 import { canUseMarkdownFileShellActions } from "./chat/MarkdownFileLink.logic";
 import { handleMarkdownFragmentClick } from "./chat/markdownFragments";
@@ -1733,6 +1737,12 @@ const CHAT_MARKDOWN_COMPONENTS = {
       (parseMarkdownFileLink(normalizedHref) || isLocalEditorFileHref(normalizedHref))
     )
       return children;
+    // #region kw:project-mentions
+    const linkSource = before !== undefined && after !== undefined ? text.slice(before, after) : "";
+    if (!sourceControlContent && parseComposerProjectLink(linkSource)) {
+      return <ProjectMentionChip environmentId={environmentId} source={linkSource} />;
+    }
+    // #endregion kw:project-mentions
     const fileLinkMeta =
       !sourceControlContent && normalizedHref
         ? (markdownFileLinkMetaByHref.get(normalizedHref) ??

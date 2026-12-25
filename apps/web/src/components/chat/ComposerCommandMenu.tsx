@@ -38,6 +38,10 @@ import { Badge } from "../ui/badge";
 import { Command, CommandGroup, CommandItem, CommandList } from "../ui/command";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+// #region kw:imports
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import { ProjectFavicon } from "../ProjectFavicon";
+// #endregion kw:imports
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { EffortGlyph } from "./EffortGlyph";
@@ -108,6 +112,13 @@ export type ComposerCommandItem =
       providerDisplayName: string;
       acpRegistryAgentId: string | undefined;
       acpRegistryIconUrl: string | undefined;
+      label: string;
+      description: string;
+    }
+  | {
+      id: string;
+      type: "project";
+      project: EnvironmentProject;
       label: string;
       description: string;
     }
@@ -402,6 +413,11 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           )}
         </span>
       ) : null}
+      {/* #region kw:project-mentions */}
+      {props.item.type === "project" ? (
+        <ProjectFavicon project={props.item.project} className="size-4" />
+      ) : null}
+      {/* #endregion kw:project-mentions */}
       {props.item.type === "model" ? (
         <ProviderInstanceIcon
           driverKind={props.item.driverKind}
@@ -469,6 +485,9 @@ const LISTBOX_LABEL_BY_TRIGGER: Record<ComposerTriggerKind, string> = {
   "slash-command": msg("Commands"),
   skill: msg("Skills"),
   model: msg("Models"),
+  // #region kw:project-mentions
+  project: msg("Projects"),
+  // #endregion kw:project-mentions
 };
 
 const SKILL_SOURCE_ICON_BY_KIND: Record<ProviderSkillSourceKind, LucideIcon> = {

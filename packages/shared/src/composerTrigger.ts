@@ -52,6 +52,35 @@ export function serializeComposerFileLink(path: string): string {
   return `[${label}](${needsDotSlashPrefix(path) ? `./${destination}` : destination})`;
 }
 
+// #region kw:project-mentions
+/** A project as `[&Name](/root)`; the unescaped `&` tells it from a link to a file named `&Name`. */
+export function serializeComposerProjectLink(title: string, workspaceRoot: string): string {
+  const label = escapeMarkdownLinkLabel(title.replace(/\s+/gu, " ").trim());
+  return `[&${label}](${encodeMarkdownLinkDestination(workspaceRoot)})`;
+}
+
+const PROJECT_LINK_PATTERN = /^\[&(?!#9[13];)((?:\\.|[^[\]\\])+)\]\(([^)\s]+)\)$/u;
+
+export function parseComposerProjectLink(
+  source: string,
+): { title: string; workspaceRoot: string } | null {
+  const match = PROJECT_LINK_PATTERN.exec(source);
+  if (!match) return null;
+  let workspaceRoot = match[2]!;
+  try {
+    workspaceRoot = decodeURIComponent(workspaceRoot);
+  } catch {}
+  if (workspaceRoot.startsWith("//") || !DRIVE_OR_ROOTED_PATH_PATTERN.test(workspaceRoot)) {
+    return null;
+  }
+  const title = match[1]!.replace(
+    /\\(.)|&#9(1|3);/g,
+    (_match, escaped?: string, code?: string) => escaped ?? (code === "1" ? "[" : "]"),
+  );
+  return { title, workspaceRoot };
+}
+// #endregion kw:project-mentions
+
 /** The file a composer link names. Drops only the `./` serializeComposerFileLink adds, not one the author wrote. */
 export function composerFileLinkPath(encodedDestination: string, decodedPath: string): string {
   if (!encodedDestination.startsWith("./")) return decodedPath;

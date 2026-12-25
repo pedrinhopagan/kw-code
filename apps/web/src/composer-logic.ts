@@ -28,18 +28,20 @@ import {
 } from "./keybindings";
 
 // #region kw:model-mentions
-export type ComposerTriggerKind = SharedComposerTrigger["kind"] | "model";
+export type ComposerTriggerKind = SharedComposerTrigger["kind"] | "model" | "project";
 export type ComposerTrigger = Omit<SharedComposerTrigger, "kind"> & { kind: ComposerTriggerKind };
 
 export function detectComposerTrigger(text: string, cursorInput: number): ComposerTrigger | null {
   const trigger = detectSharedComposerTrigger(text, cursorInput);
   if (trigger) return trigger;
   const cursor = Math.max(0, Math.min(text.length, Math.floor(cursorInput)));
-  const rangeStart = text.lastIndexOf("%", cursor - 1);
-  if (cursor === 0 || rangeStart < 0) return null;
+  if (cursor === 0) return null;
+  const rangeStart = Math.max(text.lastIndexOf("%", cursor - 1), text.lastIndexOf("&", cursor - 1));
+  if (rangeStart < 0) return null;
   const query = text.slice(rangeStart + 1, cursor);
   if (/\s/.test(query) || /\S/.test(text[rangeStart - 1] ?? "")) return null;
-  return { kind: "model", query, rangeStart, rangeEnd: cursor };
+  const kind = text[rangeStart] === "&" ? "project" : "model";
+  return { kind, query, rangeStart, rangeEnd: cursor };
 }
 // #endregion kw:model-mentions
 export type ComposerSlashCommand = "model" | "secret" | "side" | "btw" | "clear" | "fork";

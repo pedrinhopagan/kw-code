@@ -274,6 +274,7 @@ import { rememberCopiedComposerAttachments } from "~/lib/copiedComposerAttachmen
 import { useThreadContextDrop, threadContextDropTargetProps } from "./threadContextDrag";
 import { droppedThreadContextRecord } from "./threadContextDrop.logic";
 // #region kw:imports
+import { serializeComposerProjectLink } from "@t3tools/shared/composerTrigger";
 import type { ThreadContextDropRef } from "./threadContextDrop.logic";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { ComposerThreadTagPicker } from "~/kw/thread-tagger/ComposerThreadTagPicker";
@@ -2897,6 +2898,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       }
       return;
     }
+    // #region kw:project-mentions
+    if (item.type === "project") {
+      const replacement = `${serializeComposerProjectLink(item.project.title, item.project.workspaceRoot)} `;
+      const replacementRangeEnd = extendReplacementRangeForTrailingSpace(
+        snapshot.value,
+        trigger.rangeEnd,
+        replacement,
+      );
+      const applied = applyPromptReplacement(trigger.rangeStart, replacementRangeEnd, replacement, {
+        expectedText: snapshot.value.slice(trigger.rangeStart, replacementRangeEnd),
+      });
+      if (applied) setComposerHighlightedItemId(null);
+      return;
+    }
+    // #endregion kw:project-mentions
     if ((item.type === "model" || item.type === "model-effort") && trigger.kind === "model") {
       const effort = item.type === "model-effort" ? item.effort : null;
       const replacement =

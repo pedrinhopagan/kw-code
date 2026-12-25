@@ -12772,6 +12772,8 @@
   "04e228d8ab05eeb2": "Impossible de copier le SHA du commit",
   "10f133661b6c6ca9": "Copier le lien : Panneau droit ou fil",
   "54ead94857ad52ea": "Aucun modèle correspondant.",
+  "e66584d8e5217aab": "Aucun projet correspondant.",
+  "c20be66dca9715b0": ["Projet ", ["label"]],
   "17d92bc7d0d96b75": "Changer de compte",
   "4dd0ee6dfdf759be": "Changer de modèle",
   "66e5380c7f054087": "Changer d’effort",
