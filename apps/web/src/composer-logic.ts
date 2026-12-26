@@ -12,6 +12,11 @@ import {
 import type { ComposerContextReferenceOccurrence } from "@t3tools/shared/composerContextReferences";
 // #region kw:model-mentions
 import {
+  continueComposerTrigger as continueSharedComposerTrigger,
+  resolveActiveComposerTrigger as resolveActiveSharedComposerTrigger,
+  type ComposerTriggerSnapshot as SharedComposerTriggerSnapshot,
+} from "@t3tools/client-runtime/composer-editor/trigger-continuation";
+import {
   detectComposerTrigger as detectSharedComposerTrigger,
   type ComposerTrigger as SharedComposerTrigger,
 } from "@t3tools/shared/composerTrigger";
@@ -29,7 +34,9 @@ import {
 
 // #region kw:model-mentions
 export type ComposerTriggerKind = SharedComposerTrigger["kind"] | "model" | "project";
-export type ComposerTrigger = Omit<SharedComposerTrigger, "kind"> & { kind: ComposerTriggerKind };
+export type ComposerTrigger =
+  | SharedComposerTrigger
+  | (Omit<SharedComposerTrigger, "kind"> & { kind: "model" | "project" });
 
 export function detectComposerTrigger(text: string, cursorInput: number): ComposerTrigger | null {
   const trigger = detectSharedComposerTrigger(text, cursorInput);
@@ -43,9 +50,61 @@ export function detectComposerTrigger(text: string, cursorInput: number): Compos
   const kind = text[rangeStart] === "&" ? "project" : "model";
   return { kind, query, rangeStart, rangeEnd: cursor };
 }
+
+export function isSharedTrigger(trigger: ComposerTrigger): trigger is SharedComposerTrigger {
+  return trigger.kind !== "model" && trigger.kind !== "project";
+}
+
+export function continueComposerTrigger(input: {
+  readonly previous:
+    | (Omit<SharedComposerTriggerSnapshot, "trigger"> & {
+        readonly trigger: ComposerTrigger | null;
+      })
+    | null;
+  readonly text: string;
+  readonly cursor: number;
+}): ComposerTrigger | null {
+  const direct = detectComposerTrigger(input.text, input.cursor);
+  if (direct !== null && !isSharedTrigger(direct)) return direct;
+  const { previous } = input;
+  const active = previous?.trigger ?? null;
+  return continueSharedComposerTrigger({
+    ...input,
+    previous: previous && {
+      ...previous,
+      trigger: active !== null && isSharedTrigger(active) ? active : null,
+    },
+  });
+}
+
+export function resolveActiveComposerTrigger(
+  active: ComposerTrigger | null,
+  text: string,
+  cursor: number,
+): ComposerTrigger | null {
+  if (active === null || isSharedTrigger(active)) {
+    return resolveActiveSharedComposerTrigger(active, text, cursor);
+  }
+  const direct = detectComposerTrigger(text, cursor);
+  return direct?.kind === active.kind && direct.rangeStart === active.rangeStart ? direct : null;
+}
 // #endregion kw:model-mentions
-export type ComposerSlashCommand = "model" | "secret" | "side" | "btw" | "clear" | "fork";
+export type ComposerSlashCommand =
+  | "model"
+  | "secret"
+  | "side"
+  | "btw"
+  | "clear"
+  | "fork"
+  | "wrapped";
 export type ComposerSubmissionIntent = "foreground" | "background" | "next" | "alternate";
+
+/** Past a space, an `@` search that no name fits may be prose, so it shows no menu and owns no keys. */
+export function isComposerMenuShown(trigger: ComposerTrigger | null, itemCount: number): boolean {
+  return (
+    trigger !== null && (itemCount > 0 || trigger.kind !== "path" || !/\s/u.test(trigger.query))
+  );
+}
 
 export function isPathSuggestionCurrent(
   searchTarget: ComposerPathSearchTarget,
@@ -57,7 +116,8 @@ export function isPathSuggestionCurrent(
     trigger?.kind === "path" &&
     searchTarget.environmentId === environmentId &&
     searchTarget.cwd === cwd &&
-    searchTarget.query === trigger.query.trim()
+    // Past a space the menu only offers names that contain the query, whichever search found them.
+    (searchTarget.query === trigger.query.trim() || /\s/u.test(trigger.query))
   );
 }
 

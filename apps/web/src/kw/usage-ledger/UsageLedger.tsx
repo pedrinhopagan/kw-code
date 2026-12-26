@@ -231,7 +231,7 @@ function LedgerResetCredits({
               <Button
                 size="xs"
                 variant="outline"
-                disabled={redeem.busy || !redeem.canManageProviders}
+                disabled={redeem.busyKey !== null || !redeem.canManageProviders}
                 // The row, not the dialog, shows the account, so name it before a credit is spent.
                 onClick={() =>
                   redeem.confirm({
@@ -240,7 +240,7 @@ function LedgerResetCredits({
                   })
                 }
               >
-                {redeem.busy ? gt`Using…` : choice.actionLabel}
+                {redeem.busyKey === choice.key ? gt`Using…` : choice.actionLabel}
               </Button>
             )}
           </div>
