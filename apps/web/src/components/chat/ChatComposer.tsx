@@ -288,6 +288,7 @@ import {
   disarmCompactWithPrompt,
   isCompactWithPromptShortcut,
 } from "~/kw/compact-with-prompt/compactWithPrompt.logic";
+import { useCtrlHoldPicker } from "~/kw/ctrl-hold-picker/ctrlHoldPicker";
 // #endregion kw:imports
 import { readThreadShell } from "~/state/entities";
 import { useLinkedEnvironments } from "~/state/peerLinks";
@@ -4731,6 +4732,33 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     setIsComposerModelPickerOpen(true);
   };
   const openModelPickerStable = useStableCallback(openModelPicker);
+  // #region kw:ctrl-hold-picker
+  useCtrlHoldPicker({
+    claims: (target) => {
+      const form = composerFormRef.current;
+      if (
+        form === null ||
+        composerMenusClosed ||
+        showProviderUnavailable ||
+        providerCatalogPending ||
+        isSendBusy
+      )
+        return false;
+      if (target instanceof Node && form.contains(target)) return true;
+      return (
+        target === form.ownerDocument.body &&
+        !backgroundThread &&
+        form.closest("[data-side-chat-pane]") === null
+      );
+    },
+    open: () => {
+      closeOpenPopups();
+      openModelPickerStable();
+    },
+    close: () => setIsComposerModelPickerOpen(false),
+    focusEditor: () => composerEditorRef.current?.focusAtEnd(),
+  });
+  // #endregion kw:ctrl-hold-picker
 
   const composerBelongsToThread = (threadRef: ScopedThreadRef) =>
     threadRef.environmentId === environmentId && threadRef.threadId === activeThreadId;

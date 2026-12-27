@@ -21,6 +21,18 @@ export function isModelPickerOpen(doc = globalThis.document): boolean {
   return (mountedModelPickers.get(doc) ?? 0) > 0;
 }
 
+// #region kw:ctrl-hold-picker
+export function runWithModelPickersClosed(doc: Document, run: () => void): void {
+  const closing = mountedModelPickers.get(doc) ?? 0;
+  mountedModelPickers.set(doc, 0);
+  try {
+    run();
+  } finally {
+    mountedModelPickers.set(doc, (mountedModelPickers.get(doc) ?? 0) + closing);
+  }
+}
+// #endregion kw:ctrl-hold-picker
+
 export function subscribeToModelPickerVisibility(listener: () => void): () => void {
   listeners.add(listener);
   return () => {

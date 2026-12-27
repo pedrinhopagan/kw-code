@@ -35,6 +35,9 @@ import { shortcutLabelForCommand } from "../../keybindings";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+// #region kw:imports
+import { ctrlHoldInitialFocus } from "~/kw/ctrl-hold-picker/ctrlHoldPicker";
+// #endregion kw:imports
 
 /** Holds the page still behind the open picker; its lifetime is the popup element's. */
 function lockBackgroundScroll(popup: HTMLElement | null) {
@@ -505,7 +508,13 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             unlock?.();
           };
         }}
-        initialFocus={isCoarsePointer ? popupRef : searchInputRef}
+        // #region kw:ctrl-hold-picker
+        initialFocus={
+          isCoarsePointer
+            ? popupRef
+            : () => ctrlHoldInitialFocus(popupRef.current) ?? searchInputRef.current
+        }
+        // #endregion kw:ctrl-hold-picker
         align={props.popupAlign ?? "start"}
         // Docked, the popup opens above the composer and slides over it when that space is short,
         // so a short window gets its full height (Floating UI sizes to the viewport) instead of a sliver.

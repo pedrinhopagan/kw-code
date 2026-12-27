@@ -77,6 +77,7 @@ import {
 import { providerModelKey, sortProviderModelItems } from "@t3tools/client-runtime/model-ordering";
 // #region kw:imports
 import { useProviderOrder } from "~/kw/provider-order/useProviderOrder";
+import { highlightModelRow, useCtrlHoldPickerHandle } from "~/kw/ctrl-hold-picker/ctrlHoldPicker";
 // #endregion kw:imports
 import { hasRuntimeModelCatalog } from "../../providerModels";
 
@@ -979,6 +980,29 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     )?.name;
     announce(gt`Model: ${{ name: name ?? selectedSlug }}`, "model-picker");
   };
+
+  // #region kw:ctrl-hold-picker
+  useCtrlHoldPickerHandle({
+    previewAccount: (accountId) => setSelectedInstanceId(accountId as ProviderInstanceId),
+    highlightAccountModel: () => {
+      if (selectedInstanceId === "favorites") return;
+      const sameModel = filteredItemKeys.indexOf(
+        modelPickerModelKey(selectedInstanceId, activeModelSlug),
+      );
+      highlightModelRow(pickerContentRef.current, Math.max(0, sameModel));
+    },
+    pickAccountModel: () => {
+      if (selectedInstanceId === "favorites" || selectedInstanceId === props.activeInstanceId)
+        return;
+      handleModelSelect(activeModelSlug, selectedInstanceId);
+    },
+    pickHighlightedModel: () => {
+      const key = highlightedModelKeyRef.current;
+      const model = key && key !== activeModelKey ? parseModelPickerModelKey(key) : null;
+      if (model) handleModelSelect(model.slug, model.instanceId);
+    },
+  });
+  // #endregion kw:ctrl-hold-picker
 
   return (
     // One provider, so moving between provider icons does not repeat the hover delay.
