@@ -57,6 +57,9 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
   instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
   badgeText: string | undefined;
   selected: boolean;
+  // #region kw:picker-cursor
+  current: boolean;
+  // #endregion kw:picker-cursor
   hovered: boolean;
   disabledInstanceIds: ReadonlySet<ProviderInstanceId> | undefined;
   selectableUnavailableInstanceIds: ReadonlySet<ProviderInstanceId> | undefined;
@@ -127,7 +130,13 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
   const trigger = isDisabled ? <span className="relative block w-full">{button}</span> : button;
 
   return (
-    <div className="relative w-full" data-model-picker-provider={props.entry.instanceId}>
+    <div
+      className="relative w-full"
+      data-model-picker-provider={props.entry.instanceId}
+      // #region kw:picker-cursor
+      data-current-account={props.current || undefined}
+      // #endregion kw:picker-cursor
+    >
       <Tooltip>
         <TooltipTrigger render={trigger} />
         <TooltipPopup
@@ -144,6 +153,9 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
 
 export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
   selectedInstanceId: ProviderInstanceId | "favorites";
+  // #region kw:picker-cursor
+  currentInstanceId: ProviderInstanceId;
+  // #endregion kw:picker-cursor
   onSelectInstance: (instanceId: ProviderInstanceId | "favorites") => void;
   onFocusSearch: () => void;
   instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
@@ -257,6 +269,9 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
                   instanceEntries={props.instanceEntries}
                   badgeText={props.badgeTextByInstanceId.get(entry.instanceId)}
                   selected={props.selectedInstanceId === entry.instanceId}
+                  // #region kw:picker-cursor
+                  current={props.currentInstanceId === entry.instanceId}
+                  // #endregion kw:picker-cursor
                   hovered={hoveredInstanceId === entry.instanceId}
                   disabledInstanceIds={props.disabledInstanceIds}
                   selectableUnavailableInstanceIds={props.selectableUnavailableInstanceIds}

@@ -37,6 +37,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 // #region kw:imports
 import { ctrlHoldInitialFocus } from "~/kw/ctrl-hold-picker/ctrlHoldPicker";
+import { PickerCursorScope } from "~/kw/picker-cursor/PickerCursor";
 // #endregion kw:imports
 
 /** Holds the page still behind the open picker; its lifetime is the popup element's. */
@@ -533,7 +534,9 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             <div className="flex max-h-(--available-height) max-w-(--available-width) flex-col">
               {/* One fixed height, so a model with more options never resizes the popup. Short
                   windows shrink it and keep the footer. */}
-              <div className="flex h-86.5 min-h-0 max-sm:h-auto max-sm:flex-col">
+              {/* #region kw:picker-cursor */}
+              <PickerCursorScope className="flex h-86.5 min-h-0 max-sm:h-auto max-sm:flex-col">
+                {/* #endregion kw:picker-cursor */}
                 {picker}
                 <div
                   data-model-picker-effort
@@ -548,7 +551,9 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                 >
                   {props.effortColumn}
                 </div>
-              </div>
+                {/* #region kw:picker-cursor */}
+              </PickerCursorScope>
+              {/* #endregion kw:picker-cursor */}
               {props.footer}
             </div>
           </DockedPickerContext>

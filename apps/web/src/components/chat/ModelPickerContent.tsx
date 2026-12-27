@@ -1029,6 +1029,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         {showSidebar && (
           <ModelPickerSidebar
             selectedInstanceId={selectedInstanceId}
+            // #region kw:picker-cursor
+            currentInstanceId={props.activeInstanceId}
+            // #endregion kw:picker-cursor
             onSelectInstance={handleSelectInstance}
             onFocusSearch={focusSearchInput}
             instanceEntries={sidebarInstanceEntries}

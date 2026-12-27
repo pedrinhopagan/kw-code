@@ -116,6 +116,7 @@ function createController(view: Window & typeof globalThis): HoldController {
       from?.focus({ preventScroll: true });
     }
     if (!from) return;
+    from.closest("[data-picker-scope]")?.setAttribute("data-picker-keyboard", "");
     const vertical = key === "ArrowUp" || key === "ArrowDown";
 
     if (from.closest(EFFORT_COLUMN)) {
