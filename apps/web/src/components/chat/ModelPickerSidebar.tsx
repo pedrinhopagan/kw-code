@@ -13,6 +13,7 @@ import {
   type ProviderInstanceEntry,
 } from "../../providerInstances";
 // #region kw:imports
+import { landOnModelRow } from "~/kw/picker-cursor/pickerGrid";
 import { SortableProviderRail } from "~/kw/provider-order/SortableProviderRail";
 // #endregion kw:imports
 
@@ -49,8 +50,10 @@ function describeUnavailableInstance(
 
 const PICKER_TOOLTIP_SIDE = "left" as const;
 const PICKER_TOOLTIP_SIDE_OFFSET = 8;
+// #region kw:picker-cursor
 const RAIL_BUTTON_CLASS_NAME =
-  "relative isolate flex w-full cursor-pointer aspect-square items-center justify-center rounded-md transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10 focus-visible:outline-none";
+  "relative isolate flex h-8 w-full cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10 focus-visible:outline-none";
+// #endregion kw:picker-cursor
 
 const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
   entry: ProviderInstanceEntry;
@@ -212,12 +215,20 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
         if (event.key === "ArrowRight") {
           event.preventDefault();
           props.onFocusSearch();
+          // #region kw:picker-cursor
+          landOnModelRow(event.target as HTMLElement);
+          // #endregion kw:picker-cursor
           return;
         }
       }}
     >
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div ref={sidebarContentRef} className="relative flex min-h-full flex-col gap-1 p-1">
+        {/* #region kw:picker-cursor */}
+        <div
+          ref={sidebarContentRef}
+          className="relative flex min-h-full flex-col gap-0.5 px-1 pt-1.5 pb-1"
+        >
+          {/* #endregion kw:picker-cursor */}
           {selectedIndicatorTop !== null ? (
             <div
               data-model-picker-selected-indicator="true"
@@ -251,7 +262,9 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
                   </TooltipPopup>
                 </Tooltip>
               </div>
-              <div className="border-b border-border/70" aria-hidden="true" />
+              {/* #region kw:picker-cursor */}
+              <div className="mt-px mb-2.25 border-b border-border/70" aria-hidden="true" />
+              {/* #endregion kw:picker-cursor */}
             </>
           ) : null}
 

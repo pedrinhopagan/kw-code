@@ -38,6 +38,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 // #region kw:imports
 import { ctrlHoldInitialFocus } from "~/kw/ctrl-hold-picker/ctrlHoldPicker";
 import { PickerCursorScope } from "~/kw/picker-cursor/PickerCursor";
+import { landOnModelRow } from "~/kw/picker-cursor/pickerGrid";
 // #endregion kw:imports
 
 /** Holds the page still behind the open picker; its lifetime is the popup element's. */
@@ -546,7 +547,13 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                       return;
                     event.preventDefault();
                     event.stopPropagation();
+                    // #region kw:picker-cursor
+                    const from = event.target as HTMLElement;
+                    // #endregion kw:picker-cursor
                     searchInputRef.current?.focus();
+                    // #region kw:picker-cursor
+                    landOnModelRow(from);
+                    // #endregion kw:picker-cursor
                   }}
                 >
                   {props.effortColumn}

@@ -49,9 +49,6 @@ import { deadlineAfter, deadlineStore, type ClockStore } from "@t3tools/client-r
 import { useDeadlinePassed } from "../hooks/useDeadline";
 import { legacyProjectCwdPreferenceKey } from "../uiStateStore";
 import { isElectron } from "../env";
-// #region kw:imports
-import { OPEN_DELAY_MS } from "~/kw/ctrl-hold-picker/ctrlHoldPicker";
-// #endregion kw:imports
 import { shouldShowThreadJumpHintsForModifiers } from "../keybindings";
 import { isTerminalFocused, subscribeToTerminalFocusChanges } from "../lib/terminalFocus";
 import { isPreviewFocused } from "../lib/previewFocus";
@@ -80,9 +77,7 @@ export function shouldNavigateAfterThreadPark(input: {
   );
 }
 
-// #region kw:ctrl-hold-picker
-export const THREAD_JUMP_HINT_SHOW_DELAY_MS = OPEN_DELAY_MS + 50;
-// #endregion kw:ctrl-hold-picker
+export const THREAD_JUMP_HINT_SHOW_DELAY_MS = 200;
 
 export function resolveSidebarRowAccessibility(input: {
   readonly title: string;

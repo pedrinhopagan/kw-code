@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { runWithModelPickersClosed } from "~/modelPickerVisibility";
 
-export const OPEN_DELAY_MS = 250;
+const OPEN_DELAY_MS = 1000;
 const POPUP = '[data-slot="popover-popup"]';
 const EFFORT_COLUMN = "[data-model-picker-effort]";
 const MODEL_COLUMN = "[data-model-picker-content]";
@@ -19,7 +19,6 @@ interface ComposerHost {
 
 interface PickerHandle {
   previewAccount: (accountId: string) => void;
-  highlightAccountModel: () => void;
   pickAccountModel: () => void;
   pickHighlightedModel: () => void;
 }
@@ -32,7 +31,8 @@ type HoldState =
       host: ComposerHost;
       returnFocus: HTMLElement | null;
       navigated: boolean;
-      unconfirmed: "account" | "model" | null;
+      accountChosen: boolean;
+      unconfirmed: "account" | "model" | "effort" | null;
     };
 
 interface HoldController {
@@ -81,7 +81,11 @@ function createController(view: Window & typeof globalThis): HoldController {
     const { unconfirmed } = state;
     if (unconfirmed === null) return close();
     if (unconfirmed === "account") picker()?.pickAccountModel();
-    else picker()?.pickHighlightedModel();
+    else if (unconfirmed === "model") picker()?.pickHighlightedModel();
+    else {
+      const row = focused();
+      if (row?.dataset.effortLevel !== undefined && row.ariaChecked !== "true") row.click();
+    }
     state.unconfirmed = null;
     view.requestAnimationFrame(close);
   };
@@ -93,6 +97,7 @@ function createController(view: Window & typeof globalThis): HoldController {
       host,
       returnFocus: active === doc.body ? null : active,
       navigated: false,
+      accountChosen: false,
       unconfirmed: null,
     };
     flushSync(host.open);
@@ -106,6 +111,14 @@ function createController(view: Window & typeof globalThis): HoldController {
     });
   };
 
+  const previewFocusedAccount = () => {
+    const accountId = focused()?.closest<HTMLElement>("[data-model-picker-provider]")?.dataset
+      .modelPickerProvider;
+    if (state.kind !== "open" || accountId === undefined) return;
+    flushSync(() => picker()?.previewAccount(accountId));
+    state.unconfirmed = accountId === "favorites" ? null : "account";
+  };
+
   const navigate = (key: string) => {
     if (state.kind !== "open") return;
     state.navigated = true;
@@ -116,15 +129,10 @@ function createController(view: Window & typeof globalThis): HoldController {
       from?.focus({ preventScroll: true });
     }
     if (!from) return;
-    from.closest("[data-picker-scope]")?.setAttribute("data-picker-keyboard", "");
+    const scope = from.closest("[data-picker-scope]");
+    scope?.setAttribute("data-picker-keyboard", "");
     const vertical = key === "ArrowUp" || key === "ArrowDown";
 
-    if (from.closest(EFFORT_COLUMN)) {
-      replayArrow(from, key);
-      const to = focused();
-      if (vertical && to !== from && to?.dataset.effortLevel !== undefined) to.click();
-      return;
-    }
     const rail = from.closest(ACCOUNT_RAIL);
     if (rail && vertical) {
       const accounts = [
@@ -133,31 +141,35 @@ function createController(view: Window & typeof globalThis): HoldController {
         ),
       ];
       const next = accounts[accounts.indexOf(from) + (key === "ArrowDown" ? 1 : -1)];
-      const accountId = next?.closest<HTMLElement>("[data-model-picker-provider]")?.dataset
-        .modelPickerProvider;
-      if (!next || accountId === undefined) return;
+      if (!next) return;
       next.focus();
-      flushSync(() => picker()?.previewAccount(accountId));
-      state.unconfirmed = accountId === "favorites" ? null : "account";
+      state.accountChosen = true;
+      previewFocusedAccount();
+      return;
+    }
+    replayArrow(from, key);
+    const to = focused();
+    if (vertical) {
+      if (from.closest(EFFORT_COLUMN)) {
+        if (to !== from && to?.dataset.effortLevel !== undefined) to.click();
+        state.unconfirmed = null;
+      } else if (from.closest(MODEL_COLUMN)) state.unconfirmed = "model";
       return;
     }
     if (rail) {
-      replayArrow(from, key);
-      if (key === "ArrowRight" && state.unconfirmed === "account") {
-        picker()?.highlightAccountModel();
-        state.unconfirmed = "model";
+      if (state.accountChosen) scope?.removeAttribute("data-picker-landed");
+      if (key === "ArrowRight") state.unconfirmed = "model";
+    } else if (from.closest(EFFORT_COLUMN)) {
+      if (key === "ArrowLeft") state.unconfirmed = "model";
+    } else if (from.closest(MODEL_COLUMN)) {
+      if (key === "ArrowRight") {
+        state.accountChosen = false;
+        state.unconfirmed = "effort";
+      } else if (to?.closest(ACCOUNT_RAIL)) {
+        state.accountChosen = false;
+        previewFocusedAccount();
       }
-      return;
     }
-    if (from.closest(MODEL_COLUMN)) {
-      if (vertical) state.unconfirmed = "model";
-      else if (key === "ArrowRight" && state.unconfirmed === null) {
-        const popup = from.closest(POPUP);
-        if (popup) effortRow(popup)?.focus({ preventScroll: true });
-        return;
-      } else state.unconfirmed = null;
-    }
-    replayArrow(from, key);
   };
 
   const handBack = (event: KeyboardEvent) => {
@@ -277,13 +289,6 @@ export function ctrlHoldInitialFocus(popup: HTMLElement | null): HTMLElement | n
   return popup && view && controllers.get(view)?.isOpen() ? effortRow(popup) : null;
 }
 
-export function highlightModelRow(content: HTMLElement | null, index: number): void {
-  const row = content?.querySelector<HTMLElement>(`[role="option"][id$="-${index}"]`);
-  const view = row?.ownerDocument.defaultView as (Window & typeof globalThis) | null | undefined;
-  if (!row || !view) return;
-  row.dispatchEvent(new view.MouseEvent("mousemove", { bubbles: true, movementX: 1 }));
-}
-
 export function useCtrlHoldPicker(host: ComposerHost): void {
   const view = useOwnerWindow();
   const claims = useEffectEvent(host.claims);
@@ -307,7 +312,6 @@ export function useCtrlHoldPicker(host: ComposerHost): void {
 export function useCtrlHoldPickerHandle(handle: PickerHandle): void {
   const view = useOwnerWindow();
   const previewAccount = useEffectEvent(handle.previewAccount);
-  const highlightAccountModel = useEffectEvent(handle.highlightAccountModel);
   const pickAccountModel = useEffectEvent(handle.pickAccountModel);
   const pickHighlightedModel = useEffectEvent(handle.pickHighlightedModel);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the mounted picker with its window's Ctrl hold listener
@@ -315,7 +319,6 @@ export function useCtrlHoldPickerHandle(handle: PickerHandle): void {
     const { pickers } = controllerFor(view);
     const registered: PickerHandle = {
       previewAccount: (accountId) => previewAccount(accountId),
-      highlightAccountModel: () => highlightAccountModel(),
       pickAccountModel: () => pickAccountModel(),
       pickHighlightedModel: () => pickHighlightedModel(),
     };
