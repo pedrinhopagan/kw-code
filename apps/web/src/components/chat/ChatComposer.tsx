@@ -289,6 +289,7 @@ import {
   isCompactWithPromptShortcut,
 } from "~/kw/compact-with-prompt/compactWithPrompt.logic";
 import { useAltHoldPicker } from "~/kw/alt-hold-picker/altHoldPicker";
+import { useProviderOrder } from "~/kw/provider-order/useProviderOrder";
 // #endregion kw:imports
 import { readThreadShell } from "~/state/entities";
 import { useLinkedEnvironments } from "~/state/peerLinks";
@@ -1455,10 +1456,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     );
   }
 
-  const readModelMentionSource = useStableCallback(() => ({
-    instanceEntries: providerInstanceEntries,
+  // #region kw:provider-order
+  const modelMentions = {
+    instanceEntries: useProviderOrder().sort(providerInstanceEntries),
     modelOptionsByInstance,
-  }));
+  };
+  const readModelMentionSource = useStableCallback(() => modelMentions);
+  // #endregion kw:provider-order
 
   const selectedModelForPickerWithCustomFallback = (() => {
     const currentOptions = modelOptionsByInstance.get(selectedInstanceId) ?? [];
@@ -1651,7 +1655,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     showSkillsInSlashMenu: settings.showSkillsInSlashMenu,
     workspaceSkillsScanning,
     questionAttachmentTarget,
-    modelMentions: { instanceEntries: providerInstanceEntries, modelOptionsByInstance },
+    // #region kw:provider-order
+    modelMentions,
+    // #endregion kw:provider-order
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- search results from the server decide whether text typed past a space is still a name
