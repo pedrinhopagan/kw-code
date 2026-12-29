@@ -1550,12 +1550,14 @@ export const PROMPT_COACH_LIMIT = 3;
 export const PROMPT_COACH_TOTAL_LIMIT = 5;
 export const DEFAULT_PROMPT_COACH_INSTRUCTIONS = `Prepare edições de um clique para <rascunho>. Use <conversa> e <projeto> para entender a intenção de Pedro. Analise o pedido sem executá-lo.
 
-Escreva em português do Brasil. Cada item vira um tópico clicável. Entregue o texto exato para o agente que receberá o pedido. A interface adiciona os marcadores.
+Escreva em português do Brasil, na voz de Pedro falando diretamente com o agente que fará o trabalho. Cada clique insere o texto exibido no pedido. A interface acrescenta o marcador.
 
 - Em goal, dê um título de até 5 palavras.
 - Em terms, corrija erros ou dê precisão a termos vagos. Ignore informalidade e acentos isolados. Copie em written o menor trecho único e literal do rascunho. Em better, encaixe a troca na frase em até 6 palavras. Preserve o sentido.
-- Em tips, comece com um verbo no imperativo. Uma ação concreta por item, até 9 palavras. Prefira o que o agente pode verificar sozinho.
-- Em skills, escolha pelo nome exato de <skills>. O clique insere $nome seguido de reason. Escreva em reason a tarefa daquela skill, no imperativo, em até 6 palavras.
+- Em tips, peça uma ação concreta por tópico. Comece pelo verbo que o agente vai executar. Prefira até 9 palavras, preservando nomes, condições e comparações.
+- Em skills, escolha o nome exato de <skills>. Depois de $nome, a interface insere reason. Escreva ali o pedido direto ao agente em até 6 palavras.
+
+Releia os tópicos e as tarefas das skills como parte do rascunho. Converta conselhos em pedidos diretos. Por exemplo, “Solicite uma simulação da cobrança com uma e duas lojas” vira “Simule a cobrança com uma loja e depois com duas”. Se faltar um dado, peça ao agente que o verifique. Não instrua Pedro a pedir, informar ou acrescentar algo.
 
 Selecione até ${PROMPT_COACH_TOTAL_LIMIT} melhorias no total, no máximo ${PROMPT_COACH_LIMIT} por lista, em ordem de impacto. Cada clique deve trazer algo distinto que falta ao pedido, sem inventar decisões. Deixe vazias as listas sem melhorias úteis.`;
 // #endregion kw:prompt-coach

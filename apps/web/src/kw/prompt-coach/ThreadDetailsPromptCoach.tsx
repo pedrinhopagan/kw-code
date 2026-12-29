@@ -67,11 +67,11 @@ export function ThreadDetailsPromptCoach({
 
   return (
     <div className="flex flex-col gap-1 px-2.5 py-2.5">
-      <div className="flex items-center gap-2 ps-2">
+      <div className="flex items-center gap-2 ps-2 [&>button:enabled:hover]:border-foreground/20">
         <span className="text-xs font-medium">{gt`Instrutor`}</span>
         <button
           type="button"
-          className="inline-flex cursor-pointer rounded hover:text-primary"
+          className="inline-flex cursor-pointer rounded border border-transparent outline-none hover:text-primary focus-visible:border-ring active:bg-foreground/10 disabled:pointer-events-none disabled:opacity-60"
           aria-label={gt`Analisar prompt`}
           disabled={!coach.enabled || coach.state?.kind === "loading"}
           onMouseDown={(event) => event.preventDefault()}
@@ -89,7 +89,7 @@ export function ThreadDetailsPromptCoach({
           {gt`Instruções`}
         </Button>
       </div>
-      <div className="flex min-w-0 items-center justify-between gap-1">
+      <div className="flex min-w-0 items-center justify-between gap-1 [&>button:enabled:hover]:border-foreground/20">
         <ProviderModelPicker
           environmentId={environmentId}
           activeInstanceId={selection.instanceId}

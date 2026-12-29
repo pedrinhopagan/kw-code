@@ -1,10 +1,11 @@
 import { collectComposerPromptInlineTokens } from "@t3tools/client-runtime/composer-editor/mentions";
 import type { PromptCoachAdvice } from "@t3tools/contracts/git";
 import { useGT } from "gt-react";
-import { ArrowRightIcon, CheckIcon, PlusIcon, Undo2Icon } from "lucide-react";
+import { ArrowRightLeftIcon, CheckIcon, PlusIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
 
 import { type ComposerThreadTarget, useComposerDraftStore } from "~/composerDraftStore";
+import { THREAD_DETAILS_PANEL_ROW_CLASS } from "~/components/chat/threadDetailsPanelStyles";
 import { cn } from "~/lib/utils";
 
 type Suggestion = {
@@ -98,7 +99,8 @@ export function PromptCoachActions({
         <button
           type="button"
           className={cn(
-            "group/action flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-start text-sm leading-snug transition-colors enabled:cursor-pointer enabled:hover:bg-foreground/5 disabled:opacity-60",
+            THREAD_DETAILS_PANEL_ROW_CLASS,
+            "group/action flex h-auto min-h-8 items-start gap-2 border px-2 py-1.5 text-start leading-snug font-normal whitespace-normal outline-none enabled:cursor-pointer enabled:hover:border-primary/60 enabled:hover:text-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset enabled:active:border-primary disabled:pointer-events-none disabled:opacity-60",
             added && "text-muted-foreground",
           )}
           aria-label={`${label} ${original ? original + " → " : ""}${content}`}
@@ -107,37 +109,37 @@ export function PromptCoachActions({
           onMouseDown={(event) => event.preventDefault()}
           onClick={activate}
         >
-          <span className="mt-0.5 shrink-0 text-muted-foreground group-hover/action:text-primary">
+          <span className="min-w-0 flex-1">
+            {original && (
+              <span className="mb-0.5 block text-xs text-muted-foreground line-through decoration-muted-foreground/70">
+                {original}
+              </span>
+            )}
+            {skill && <span className="mb-0.5 block font-medium text-primary">${skill}</span>}
+            {text}
+            {stale && (
+              <span className="mt-1 block text-xs">{gt`Trecho alterado ou repetido. Use Alt+R.`}</span>
+            )}
+          </span>
+          <span className="mt-0.5 shrink-0 text-muted-foreground group-hover/action:text-foreground group-focus-visible/action:text-foreground">
             {added || duplicate ? (
               <>
                 <CheckIcon
                   className={cn(
                     "size-3.5 text-primary",
-                    added && !stale && "group-hover/action:hidden",
+                    added &&
+                      !stale &&
+                      "group-hover/action:hidden group-focus-visible/action:hidden",
                   )}
                 />
                 {added && !stale && (
-                  <Undo2Icon className="hidden size-3.5 group-hover/action:block" />
+                  <Undo2Icon className="hidden size-3.5 group-hover/action:block group-focus-visible/action:block" />
                 )}
               </>
             ) : original ? (
-              <ArrowRightIcon className="size-3.5" />
+              <ArrowRightLeftIcon className="size-3.5" />
             ) : (
               <PlusIcon className="size-3.5" />
-            )}
-          </span>
-          <span className="min-w-0 flex-1">
-            {original && (
-              <span className="block text-xs text-muted-foreground line-through">{original}</span>
-            )}
-            {skill && (
-              <>
-                <span className="font-medium text-primary">${skill}</span>{" "}
-              </>
-            )}
-            {text}
-            {stale && (
-              <span className="mt-1 block text-xs">{gt`Trecho alterado ou repetido. Use Alt+R.`}</span>
             )}
           </span>
         </button>
@@ -146,16 +148,18 @@ export function PromptCoachActions({
   }
 
   if (groups.every((group) => group.items.length === 0)) {
-    return <p className="py-2 text-xs text-muted-foreground">{gt`O pedido já está claro.`}</p>;
+    return <p className="p-2 text-xs text-muted-foreground">{gt`O pedido já está claro.`}</p>;
   }
   return (
-    <div className="flex flex-col gap-2 pt-2">
+    <div className="flex flex-col gap-3 pt-2">
       {groups.map(
         ({ label, items }) =>
           items.length > 0 && (
             <section key={label}>
-              <h3 className="pb-1 text-xs font-medium text-muted-foreground">{label}</h3>
-              <ul className="-mx-2">{items.map(row)}</ul>
+              <h3 className="flex items-center gap-2 px-2 pb-1 text-xs font-medium text-muted-foreground after:h-px after:flex-1 after:bg-foreground/10">
+                {label}
+              </h3>
+              <ul className="flex flex-col gap-0.5">{items.map(row)}</ul>
             </section>
           ),
       )}

@@ -246,13 +246,13 @@ export function PromptCoachGuide({
       ref={revealGuide}
       data-prompt-coach={state.kind}
       aria-live="polite"
-      className="mt-1 border-t border-foreground/10 px-2 pt-2 text-sm leading-relaxed wrap-anywhere"
+      className="mt-1 border-t border-foreground/10 pt-2 text-sm leading-relaxed wrap-anywhere"
     >
       {state.kind === "ready" ? (
         <Collapsible defaultOpen>
-          <div className="flex items-center gap-1">
-            <CollapsibleTrigger className="group flex min-w-0 flex-1 items-center gap-1.5 py-1 text-start text-xs font-medium">
-              <ChevronDownIcon className="size-3.5 text-muted-foreground transition-transform group-aria-expanded:rotate-180" />
+          <div className="flex items-center gap-1 [&>button:hover]:border-foreground/20">
+            <CollapsibleTrigger className="group flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-transparent px-2 py-1 text-start text-sm leading-snug font-medium outline-none hover:bg-foreground/5 focus-visible:border-ring active:bg-foreground/10">
+              <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none" />
               {state.advice.goal || gt`Guia do prompt`}
             </CollapsibleTrigger>
             {dismiss}
@@ -267,7 +267,7 @@ export function PromptCoachGuide({
           </CollapsiblePanel>
         </Collapsible>
       ) : (
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex items-center gap-2 ps-2 text-xs text-muted-foreground [&>button:hover]:border-foreground/20">
           {state.kind === "loading" && (
             <span className="text-primary">
               <Spinner size="sm" />
