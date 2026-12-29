@@ -587,8 +587,8 @@ export type ThreadPickerCommand =
   | "pickerHold"
   | "pickerUp"
   | "pickerDown"
-  | "pickerGroupUp"
-  | "pickerGroupDown"
+  | "pickerLeft"
+  | "pickerRight"
   | "pickerRelease"
   | "pickerCancel";
 
@@ -702,10 +702,10 @@ export function createThreadPicker() {
     if (stop) view = open();
     if (!view) return;
     const { groups } = view;
-    const delta = command === "pickerUp" || command === "pickerGroupUp" ? -1 : 1;
+    const delta = command === "pickerUp" || command === "pickerLeft" ? -1 : 1;
     let group = view.group;
     let index = view.index + delta;
-    if (command === "pickerGroupUp" || command === "pickerGroupDown" || !group.threads[index]) {
+    if (command === "pickerLeft" || command === "pickerRight" || !group.threads[index]) {
       let next = groups.indexOf(group) + delta;
       while (groups[next]?.threads.length === 0) next += delta;
       group = groups[next] ?? group;

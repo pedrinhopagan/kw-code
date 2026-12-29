@@ -1648,10 +1648,12 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
         return false
       }
       if (!pickingThread) return false
-      if (event.keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || event.keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT) return false
-      val command = if (!event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) null else when (event.keyCode) {
-        KeyEvent.KEYCODE_DPAD_UP -> if (event.isShiftPressed) "pickerGroupUp" else "pickerUp"
-        KeyEvent.KEYCODE_DPAD_DOWN -> if (event.isShiftPressed) "pickerGroupDown" else "pickerDown"
+      val command = when {
+        !event.isCtrlPressed || event.isAltPressed || event.isMetaPressed || event.isShiftPressed -> null
+        event.keyCode == KeyEvent.KEYCODE_DPAD_UP -> "pickerUp"
+        event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> "pickerDown"
+        event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT -> "pickerLeft"
+        event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT -> "pickerRight"
         else -> null
       }
       if (command == null) {

@@ -25,6 +25,14 @@ import { isModelPickerOpen } from "~/modelPickerVisibility";
 import { isInsideKeybindingCapture } from "~/shortcuts/dispatcher";
 import { textDirection } from "~/textDirection";
 
+const pickerKeys = new Map<string, ThreadPickerCommand>([
+  ["ArrowUp", "pickerUp"],
+  ["ArrowDown", "pickerDown"],
+  ["ArrowLeft", "pickerLeft"],
+  ["ArrowRight", "pickerRight"],
+  ["Escape", "pickerCancel"],
+]);
+
 const keyOf = (thread: EnvironmentThreadShell) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 
@@ -94,22 +102,22 @@ export function ThreadPicker(
         send("pickerHold");
         return;
       }
-      if (!picker.active() || event.key === "Shift") return;
+      if (!picker.active()) return;
+      const command = pickerKeys.get(event.key);
       if (
+        !command ||
         !event.ctrlKey ||
         event.altKey ||
         event.metaKey ||
-        event.isComposing ||
-        (event.key !== "ArrowUp" && event.key !== "ArrowDown" && event.key !== "Escape")
+        event.shiftKey ||
+        event.isComposing
       ) {
         cancel();
         return;
       }
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (event.key === "Escape") cancel();
-      else if (event.key === "ArrowUp") send(event.shiftKey ? "pickerGroupUp" : "pickerUp");
-      else send(event.shiftKey ? "pickerGroupDown" : "pickerDown");
+      send(command);
     };
     const onKeyUp = (event: KeyboardEvent) => {
       if (picker.active() && event.key === "Control" && !event.ctrlKey) send("pickerRelease");
@@ -196,9 +204,8 @@ export function ThreadPicker(
                 </div>
                 <div className="flex items-center gap-1.5">
                   <KbdGroup>
-                    <Kbd>Shift</Kbd>
-                    <Kbd>↑</Kbd>
-                    <Kbd>↓</Kbd>
+                    <Kbd>←</Kbd>
+                    <Kbd>→</Kbd>
                   </KbdGroup>
                   <span className="hidden sm:inline">{gt`Status`}</span>
                 </div>

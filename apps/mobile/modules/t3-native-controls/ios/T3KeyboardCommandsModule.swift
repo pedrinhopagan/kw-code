@@ -270,12 +270,12 @@ final class T3JumpModifierMonitor {
         }
         continue
       }
-      guard pickingThread, press.phase == .began,
-        code != .keyboardLeftShift, code != .keyboardRightShift else { continue }
-      let shift = key.modifierFlags.contains(.shift)
+      guard pickingThread, press.phase == .began else { continue }
       switch code {
-      case .keyboardUpArrow: return onPicker?(shift ? "pickerGroupUp" : "pickerUp") == true
-      case .keyboardDownArrow: return onPicker?(shift ? "pickerGroupDown" : "pickerDown") == true
+      case .keyboardUpArrow: return onPicker?("pickerUp") == true
+      case .keyboardDownArrow: return onPicker?("pickerDown") == true
+      case .keyboardLeftArrow: return onPicker?("pickerLeft") == true
+      case .keyboardRightArrow: return onPicker?("pickerRight") == true
       default:
         endPicker(commit: false)
         return code == .keyboardEscape
