@@ -71,14 +71,15 @@ export function placePinnedGroups<T extends Grouped>(pinned: T[], active: T[]) {
 }
 
 // #region kw:working-groups
-export function placeWorkingGroups<T extends Grouped>(
-  active: T[],
-  working: T[],
-  isWorking: (thread: T) => boolean,
-) {
+export function placeWorkingGroups<
+  T extends Grouped & { readonly source?: Partial<EnvironmentThreadShell["source"]> },
+>(active: T[], working: T[], isWorking: (thread: T) => boolean) {
   const workingGroups = new Set<string>();
-  for (const [groupId, members] of threadGroups(active))
-    if (members.every(isWorking)) workingGroups.add(groupId);
+  for (const [groupId, members] of threadGroups(active)) {
+    const userThreads = members.filter((thread) => thread.source?.createdBy === "user");
+    const leaders = userThreads.length > 0 ? userThreads : members;
+    if (leaders.every(isWorking)) workingGroups.add(groupId);
+  }
   if (workingGroups.size === 0) return;
   const stay: T[] = [];
   for (const thread of active.splice(0))
