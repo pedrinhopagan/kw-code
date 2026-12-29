@@ -190,7 +190,10 @@ export function PromptCoachActions({
 
   const choice = advice.choice;
   const optionId = (text: string) => `choice:${text}`;
-  const selected = choice?.options.find((text) => applied.has(optionId(text)));
+  const options = choice?.options.map((item) =>
+    typeof item === "string" ? { label: item, text: item } : item,
+  );
+  const selected = options?.find(({ text }) => applied.has(optionId(text)))?.text;
   const offset = selected ? applied.get(optionId(selected)) : undefined;
   const insertion = (text: string) =>
     choice?.target || (offset ?? prompt.length) === 0 ? text : "\n- " + text;
@@ -200,23 +203,23 @@ export function PromptCoachActions({
     start < 0 ||
     !prompt.startsWith(before, start) ||
     (selected !== undefined && choicePosition(prompt, before) !== start);
-  function option(text: string) {
+  function option({ label, text }: { label: string; text: string }) {
     const active = selected === text;
     const copy = (
       <>
-        <span className="mt-1 shrink-0">
+        <span className="shrink-0">
           {active ? (
             <CheckIcon className="size-3.5 text-primary" />
           ) : (
             <CircleIcon className="size-3 text-muted-foreground/65 group-hover/option:text-primary" />
           )}
         </span>
-        <span>{text}</span>
+        <span>{label}</span>
       </>
     );
     if (!edit)
       return (
-        <li key={text} className="flex items-start gap-2 px-2 py-1 text-sm leading-snug">
+        <li key={text} className="flex items-center gap-2 px-2 py-1 text-sm leading-snug">
           {copy}
         </li>
       );
@@ -226,10 +229,10 @@ export function PromptCoachActions({
           type="button"
           aria-pressed={active}
           disabled={stale}
-          aria-label={active ? gt`Desfazer ${text}` : gt`Escolher ${text}`}
+          aria-label={active ? gt`Desfazer ${label}` : gt`Escolher ${label}`}
           className={cn(
             THREAD_DETAILS_PANEL_ROW_CLASS,
-            "group/option flex h-auto min-h-8 w-full items-start gap-2 rounded-lg border border-foreground/15 bg-foreground/[0.025] px-2 py-1.5 text-start font-normal leading-snug whitespace-normal outline-none enabled:hover:border-primary/60 enabled:hover:text-foreground focus-visible:border-ring disabled:opacity-55",
+            "group/option flex h-auto min-h-8 w-full items-center gap-2 rounded-lg border border-foreground/15 bg-foreground/[0.025] px-2 py-2 text-start font-normal leading-snug whitespace-normal outline-none enabled:hover:border-primary/60 enabled:hover:text-foreground focus-visible:border-ring disabled:opacity-55",
             active && "border-primary/35 bg-primary/5 text-foreground",
           )}
           onMouseDown={(event) => event.preventDefault()}
@@ -260,10 +263,7 @@ export function PromptCoachActions({
     <div className="flex flex-col gap-3 pt-2">
       {choice && (
         <section>
-          <p className="mb-1.5 px-2 text-xs text-muted-foreground">
-            {choice.target ? gt`Substituir “${choice.target}”` : gt`Acrescentar ao pedido`}
-          </p>
-          <ul className="flex flex-col gap-1">{choice.options.map(option)}</ul>
+          <ul className="flex flex-col gap-1.5">{options?.map(option)}</ul>
           {edit && stale && (
             <p
               role="status"

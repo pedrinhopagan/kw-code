@@ -176,13 +176,23 @@ export const coachPrompt = Effect.fn("PromptCoach.coach")(function* (
   });
   const question = advice.question.trim();
   const target = advice.target.trim();
-  const options = [...new Set(advice.options.map((item) => item.trim()).filter(Boolean))];
+  const options = advice.options
+    .map(({ label, text }) => ({ label: label.trim(), text: text.trim() }))
+    .filter(
+      ({ label, text }) =>
+        label &&
+        label.length <= 48 &&
+        text &&
+        text !== target &&
+        !/[\r\n]|t3-context:/.test(label + text),
+    );
   const start = input.prompt.indexOf(target);
   const choice =
     question &&
     options.length >= 2 &&
     options.length <= 3 &&
-    options.every((text) => text !== target && !/[\r\n]|t3-context:/.test(text)) &&
+    new Set(options.map(({ label }) => label.toLowerCase())).size === options.length &&
+    new Set(options.map(({ text }) => text)).size === options.length &&
     (!target || (start >= 0 && start === input.prompt.lastIndexOf(target)))
       ? { target, options }
       : null;
