@@ -77,7 +77,7 @@ import {
 import { providerModelKey, sortProviderModelItems } from "@t3tools/client-runtime/model-ordering";
 // #region kw:imports
 import { useProviderOrder } from "~/kw/provider-order/useProviderOrder";
-import { useCtrlHoldPickerHandle } from "~/kw/ctrl-hold-picker/ctrlHoldPicker";
+import { useAltHoldPickerHandle } from "~/kw/alt-hold-picker/altHoldPicker";
 import {
   accountBesideModel,
   landOnEffortRow,
@@ -986,8 +986,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     announce(gt`Model: ${{ name: name ?? selectedSlug }}`, "model-picker");
   };
 
-  // #region kw:ctrl-hold-picker
-  useCtrlHoldPickerHandle({
+  // #region kw:alt-hold-picker
+  useAltHoldPickerHandle({
     previewAccount: (accountId) => setSelectedInstanceId(accountId as ProviderInstanceId),
     pickAccountModel: () => {
       if (selectedInstanceId === "favorites" || selectedInstanceId === props.activeInstanceId)
@@ -1000,7 +1000,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       if (model) handleModelSelect(model.slug, model.instanceId);
     },
   });
-  // #endregion kw:ctrl-hold-picker
+  // #endregion kw:alt-hold-picker
 
   return (
     // One provider, so moving between provider icons does not repeat the hover delay.

@@ -36,7 +36,7 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 // #region kw:imports
-import { ctrlHoldInitialFocus } from "~/kw/ctrl-hold-picker/ctrlHoldPicker";
+import { altHoldInitialFocus } from "~/kw/alt-hold-picker/altHoldPicker";
 import { PickerCursorScope } from "~/kw/picker-cursor/PickerCursor";
 import { landOnModelRow } from "~/kw/picker-cursor/pickerGrid";
 // #endregion kw:imports
@@ -510,13 +510,13 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             unlock?.();
           };
         }}
-        // #region kw:ctrl-hold-picker
+        // #region kw:alt-hold-picker
         initialFocus={
           isCoarsePointer
             ? popupRef
-            : () => ctrlHoldInitialFocus(popupRef.current) ?? searchInputRef.current
+            : () => altHoldInitialFocus(popupRef.current) ?? searchInputRef.current
         }
-        // #endregion kw:ctrl-hold-picker
+        // #endregion kw:alt-hold-picker
         align={props.popupAlign ?? "start"}
         // Docked, the popup opens above the composer and slides over it when that space is short,
         // so a short window gets its full height (Floating UI sizes to the viewport) instead of a sliver.

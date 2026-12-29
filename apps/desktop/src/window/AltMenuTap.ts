@@ -1,3 +1,7 @@
+// #region kw:alt-hold-picker
+const TAP_MAX_MS = 400;
+// #endregion kw:alt-hold-picker
+
 interface AltMenuKeyInput {
   readonly type: string;
   readonly key: string;
@@ -13,6 +17,9 @@ interface AltMenuKeyInput {
 export function makeAltMenuTap(open: () => void) {
   const held = new Set<string>();
   let armedCode: string | null = null;
+  // #region kw:alt-hold-picker
+  let armedAt = 0;
+  // #endregion kw:alt-hold-picker
   return {
     onKey(input: AltMenuKeyInput) {
       if (input.type === "keyDown") {
@@ -25,6 +32,9 @@ export function makeAltMenuTap(open: () => void) {
         const loneAlt =
           input.key === "Alt" && held.size === 0 && !input.control && !input.shift && !input.meta;
         armedCode = loneAlt ? input.code : null;
+        // #region kw:alt-hold-picker
+        armedAt = performance.now();
+        // #endregion kw:alt-hold-picker
         held.add(input.code);
         return;
       }
@@ -32,6 +42,9 @@ export function makeAltMenuTap(open: () => void) {
       held.delete(input.code);
       if (input.code === armedCode) {
         armedCode = null;
+        // #region kw:alt-hold-picker
+        if (performance.now() - armedAt > TAP_MAX_MS) return;
+        // #endregion kw:alt-hold-picker
         open();
       }
     },

@@ -288,7 +288,7 @@ import {
   disarmCompactWithPrompt,
   isCompactWithPromptShortcut,
 } from "~/kw/compact-with-prompt/compactWithPrompt.logic";
-import { useCtrlHoldPicker } from "~/kw/ctrl-hold-picker/ctrlHoldPicker";
+import { useAltHoldPicker } from "~/kw/alt-hold-picker/altHoldPicker";
 // #endregion kw:imports
 import { readThreadShell } from "~/state/entities";
 import { useLinkedEnvironments } from "~/state/peerLinks";
@@ -4732,8 +4732,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     setIsComposerModelPickerOpen(true);
   };
   const openModelPickerStable = useStableCallback(openModelPicker);
-  // #region kw:ctrl-hold-picker
-  useCtrlHoldPicker({
+  // #region kw:alt-hold-picker
+  useAltHoldPicker({
     claims: (target) => {
       const form = composerFormRef.current;
       if (
@@ -4758,7 +4758,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     close: () => setIsComposerModelPickerOpen(false),
     focusEditor: () => composerEditorRef.current?.focusAtEnd(),
   });
-  // #endregion kw:ctrl-hold-picker
+  // #endregion kw:alt-hold-picker
 
   const composerBelongsToThread = (threadRef: ScopedThreadRef) =>
     threadRef.environmentId === environmentId && threadRef.threadId === activeThreadId;

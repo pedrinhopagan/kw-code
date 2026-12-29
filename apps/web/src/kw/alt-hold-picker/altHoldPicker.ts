@@ -2,9 +2,10 @@ import { useEffectEvent, useLayoutEffect } from "react";
 import { flushSync } from "react-dom";
 
 import { useOwnerWindow } from "~/lib/ownerWindow";
+import { isMacPlatform } from "~/lib/utils";
 import { runWithModelPickersClosed } from "~/modelPickerVisibility";
 
-const OPEN_DELAY_MS = 1000;
+const OPEN_DELAY_MS = 500;
 const POPUP = '[data-slot="popover-popup"]';
 const EFFORT_COLUMN = "[data-model-picker-effort]";
 const MODEL_COLUMN = "[data-model-picker-content]";
@@ -172,6 +173,22 @@ function createController(view: Window & typeof globalThis): HoldController {
     }
   };
 
+  const pickNumberedModel = (digit: string) => {
+    const isMac = isMacPlatform(view.navigator.platform);
+    (focused() ?? doc.body).dispatchEvent(
+      new view.KeyboardEvent("keydown", {
+        key: digit,
+        code: `Digit${digit}`,
+        ctrlKey: !isMac,
+        metaKey: isMac,
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        view,
+      }),
+    );
+  };
+
   const handBack = (event: KeyboardEvent) => {
     event.stopImmediatePropagation();
     flushSync(close);
@@ -199,9 +216,9 @@ function createController(view: Window & typeof globalThis): HoldController {
       stopWaiting();
       if (
         waitingHost &&
-        (event.key === "ArrowUp" || event.key === "ArrowDown") &&
+        event.key === "ArrowDown" &&
         !event.shiftKey &&
-        !event.altKey &&
+        !event.ctrlKey &&
         !event.metaKey
       ) {
         event.preventDefault();
@@ -211,10 +228,10 @@ function createController(view: Window & typeof globalThis): HoldController {
         return;
       }
       if (
-        event.key !== "Control" ||
+        event.key !== "Alt" ||
         event.repeat ||
         event.shiftKey ||
-        event.altKey ||
+        event.ctrlKey ||
         event.metaKey ||
         event.isComposing ||
         doc.getSelection()?.isCollapsed === false
@@ -226,12 +243,17 @@ function createController(view: Window & typeof globalThis): HoldController {
       }
       return;
     }
-    if (event.key === "Control" || event.key === "Shift") return;
+    if (event.key === "Alt" || event.key === "Shift") return;
     const arrow = event.key.startsWith("Arrow");
     if (arrow && event.shiftKey) return;
-    if (/^[1-9]$/.test(event.key)) {
+    const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1];
+    if (digit !== undefined && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.repeat) return;
       state.navigated = true;
       state.unconfirmed = null;
+      pickNumberedModel(digit);
       return;
     }
     if (arrow || event.key === "Escape" || (event.key === "Enter" && state.navigated)) {
@@ -249,8 +271,9 @@ function createController(view: Window & typeof globalThis): HoldController {
   view.addEventListener(
     "keyup",
     (event) => {
-      if (event.key !== "Control") return;
+      if (event.key !== "Alt") return;
       stopWaiting();
+      if (state.kind === "open") event.preventDefault();
       confirm();
     },
     true,
@@ -284,18 +307,18 @@ function controllerFor(view: Window): HoldController {
   return controller;
 }
 
-export function ctrlHoldInitialFocus(popup: HTMLElement | null): HTMLElement | null {
+export function altHoldInitialFocus(popup: HTMLElement | null): HTMLElement | null {
   const view = popup?.ownerDocument.defaultView;
   return popup && view && controllers.get(view)?.isOpen() ? effortRow(popup) : null;
 }
 
-export function useCtrlHoldPicker(host: ComposerHost): void {
+export function useAltHoldPicker(host: ComposerHost): void {
   const view = useOwnerWindow();
   const claims = useEffectEvent(host.claims);
   const open = useEffectEvent(host.open);
   const close = useEffectEvent(host.close);
   const focusEditor = useEffectEvent(host.focusEditor);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this composer with its window's Ctrl hold listener
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this composer with its window's Alt hold listener
   useLayoutEffect(() => {
     const { hosts } = controllerFor(view);
     const registered: ComposerHost = {
@@ -309,12 +332,12 @@ export function useCtrlHoldPicker(host: ComposerHost): void {
   }, [view]);
 }
 
-export function useCtrlHoldPickerHandle(handle: PickerHandle): void {
+export function useAltHoldPickerHandle(handle: PickerHandle): void {
   const view = useOwnerWindow();
   const previewAccount = useEffectEvent(handle.previewAccount);
   const pickAccountModel = useEffectEvent(handle.pickAccountModel);
   const pickHighlightedModel = useEffectEvent(handle.pickHighlightedModel);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the mounted picker with its window's Ctrl hold listener
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the mounted picker with its window's Alt hold listener
   useLayoutEffect(() => {
     const { pickers } = controllerFor(view);
     const registered: PickerHandle = {
