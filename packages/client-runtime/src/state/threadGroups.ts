@@ -70,24 +70,6 @@ export function placePinnedGroups<T extends Grouped>(pinned: T[], active: T[]) {
   active.push(...stay);
 }
 
-// #region kw:working-groups
-export function placeWorkingGroups<
-  T extends Grouped & { readonly source?: Partial<EnvironmentThreadShell["source"]> },
->(active: T[], working: T[], isWorking: (thread: T) => boolean) {
-  const workingGroups = new Set<string>();
-  for (const [groupId, members] of threadGroups(active)) {
-    const userThreads = members.filter((thread) => thread.source?.createdBy === "user");
-    const leaders = userThreads.length > 0 ? userThreads : members;
-    if (leaders.every(isWorking)) workingGroups.add(groupId);
-  }
-  if (workingGroups.size === 0) return;
-  const stay: T[] = [];
-  for (const thread of active.splice(0))
-    (thread.group && workingGroups.has(thread.group.id) ? working : stay).push(thread);
-  active.push(...stay);
-}
-// #endregion kw:working-groups
-
 type Pinnable = Grouped & {
   readonly archivedAt: string | null;
   readonly pinnedAt?: string | null | undefined;
@@ -296,7 +278,11 @@ const threadGroupStartsCollapsed = (section: ThreadListSection) =>
 // pin/unpin. Parked shelves keep section-scoped keys so toggling there never collapses or
 // expands the same group above.
 function threadGroupCollapseKey(section: ThreadListSection, groupId: string) {
-  return threadGroupStartsCollapsed(section) ? `${section}:${groupId}` : groupId;
+  // #region kw:working-groups
+  return section === "working" || threadGroupStartsCollapsed(section)
+    ? `${section}:${groupId}`
+    : groupId;
+  // #endregion kw:working-groups
 }
 
 export function threadGroupCollapsed(

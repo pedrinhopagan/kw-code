@@ -835,9 +835,11 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
                 ? "pinned"
                 : optimisticDrop.section === "settled"
                   ? "settled"
-                  : workingShelfEnabled && !grouped.group && isThreadWorking(projected)
+                  : // #region kw:working-groups
+                    workingShelfEnabled && isThreadWorking(projected)
                     ? "working"
                     : "active";
+            // #endregion kw:working-groups
             return {
               section,
               thread: optimisticDrop.clearsSnooze

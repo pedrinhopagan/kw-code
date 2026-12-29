@@ -24,9 +24,6 @@ import {
   type EnvironmentThreadSearchMatch,
 } from "./threadSearch.ts";
 import { adjacentGroupMembers, placePinnedGroups } from "./threadGroups.ts";
-// #region kw:working-groups
-import { placeWorkingGroups } from "./threadGroups.ts";
-// #endregion kw:working-groups
 import { effectiveSnoozed } from "./threadSettled.ts";
 import { isShownUnderParent, movedThreadCopyKeys } from "./threadShell.ts";
 import {
@@ -276,22 +273,21 @@ export function partitionThreadList<T extends PartitionableThread>(
       snoozed: isSnoozed,
       settled: isSettled,
       pinned: isPinned,
-      // A group stays in place while its members work, so its threads never wait in Working.
+      // #region kw:working-groups
+      // #endregion kw:working-groups
       working:
         !isSnoozed &&
         !isSettled &&
         !isPinned &&
         workingShelfEnabled &&
-        !thread.group &&
+        // #region kw:working-groups
+        // #endregion kw:working-groups
         checkWorking(thread),
     });
     pushToSection(section, thread, pinned, active, working, snoozed, settled);
   }
 
   placePinnedGroups(pinned, active);
-  // #region kw:working-groups
-  if (workingShelfEnabled) placeWorkingGroups(active, working, checkWorking);
-  // #endregion kw:working-groups
   const pinnedThreads = adjacentGroupMembers(
     input.sortSections?.pinned(pinned) ?? sortPinnedThreadsByOrderKey(pinned),
   );
