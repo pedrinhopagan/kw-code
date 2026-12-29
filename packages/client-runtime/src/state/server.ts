@@ -1960,12 +1960,6 @@ export function createServerEnvironmentAtoms<R, E>(
         key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
       },
     }),
-    // #region kw:prompt-coach
-    promptCoach: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:prompt-coach",
-      tag: WS_METHODS.promptCoach,
-    }),
-    // #endregion kw:prompt-coach
     refreshProviders: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:refresh-providers",
       tag: WS_METHODS.serverRefreshProviders,

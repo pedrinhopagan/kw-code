@@ -9,11 +9,6 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { TextGenerationError } from "@t3tools/contracts/git";
-// #region kw:prompt-coach
-import { PromptCoachReading } from "@t3tools/contracts/git";
-import { getProviderOptionCurrentValue } from "@t3tools/shared/model";
-import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
-// #endregion kw:prompt-coach
 import { DEFAULT_TEXT_GENERATION_REASONING_EFFORT } from "@t3tools/contracts/model";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { CodexSettings } from "@t3tools/contracts/settings";
@@ -54,21 +49,6 @@ const CODEX_NO_PLUGIN_ARGS = [
   "--config",
   "features.apps=false",
 ] as const;
-// #region kw:prompt-coach
-const decodeCoachTurn = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Struct({
-      type: Schema.Literal("turn.completed"),
-      usage: Schema.Struct({
-        input_tokens: Schema.Number,
-        cached_input_tokens: Schema.Number,
-        output_tokens: Schema.Number,
-      }),
-    }),
-  ),
-);
-// #endregion kw:prompt-coach
-
 const CodexMcpServers = Schema.fromJsonString(
   Schema.Array(Schema.Struct({ name: Schema.String, enabled: Schema.Boolean })),
 );
@@ -96,9 +76,6 @@ const CODEX_THREAD_SOURCE = {
   generateBranchName: "branch_name",
   generateReviewGuide: "review_guide",
   generateTranscriptionPostProcessing: "transcription_post_processing",
-  // #region kw:prompt-coach
-  generatePromptCoachAdvice: "prompt_coach",
-  // #endregion kw:prompt-coach
 } as const satisfies Record<TextGenerationOperations.Operation, string>;
 // Without it `codex exec` tags these threads "user", like a user's own chat. Codex 0.150 added it.
 const codexThreadSourceArgs = (
@@ -285,10 +262,6 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
   const runCodexJson = Effect.fn("runCodexJson")(function* <S extends Schema.Top>({
     operation,
     cwd,
-    // #region kw:prompt-coach
-    coachInstructions,
-    onCoachUsage,
-    // #endregion kw:prompt-coach
     prompt,
     outputSchema: outputSchemaJson,
     modelSelection,
@@ -300,18 +273,6 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
     S["DecodingServices"]
   > {
     const imagePaths = yield* materializeImageAttachments(attachments);
-    // #region kw:prompt-coach
-    if (
-      operation === "generatePromptCoachAdvice" &&
-      attachments &&
-      imagePaths.length !== attachments.filter((attachment) => attachment.type === "image").length
-    ) {
-      return yield* new TextGenerationError({
-        operation,
-        detail: "Não consegui enviar todas as imagens. Confira os anexos e o modelo do instrutor.",
-      });
-    }
-    // #endregion kw:prompt-coach
     const schemaJson = yield* encodeJsonForOperation(
       operation,
       toJsonSchemaObject(outputSchemaJson),
@@ -344,14 +305,6 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
           (entry) => entry.slug === requestedModel,
         )?.slug ??
         listed.find((candidate) => codexModelFamily(candidate.slug) === requestedFamily)?.slug;
-      // #region kw:prompt-coach
-      if (operation === "generatePromptCoachAdvice" && matchedModel !== requestedModel) {
-        return yield* new TextGenerationError({
-          operation,
-          detail: "Modelo indisponível. Escolha outro no painel do instrutor.",
-        });
-      }
-      // #endregion kw:prompt-coach
       const model =
         matchedModel ??
         listed.find((candidate) => candidate.isDefault)?.slug ??
@@ -361,25 +314,11 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
       // The selection's options were chosen for the requested model and may not fit a fallback.
       const fellBack = matchedModel === undefined && model !== requestedModel;
       const launchArgs = resolveCodexLaunchArgs(effectiveConfig.launchArgs, effectiveEnvironment);
-      // #region kw:prompt-coach
-      const coachEffort =
-        operation === "generatePromptCoachAdvice"
-          ? getProviderOptionCurrentValue(
-              models
-                .find((candidate) => candidate.slug === model)
-                ?.capabilities?.optionDescriptors?.find(
-                  (option) => option.id === "reasoningEffort",
-                ),
-            )
-          : undefined;
-      // #endregion kw:prompt-coach
       const reasoningEffort =
         (fellBack
           ? undefined
           : getModelSelectionStringOptionValue(modelSelection, "reasoningEffort")) ??
-        // #region kw:prompt-coach
-        (typeof coachEffort === "string" ? coachEffort : DEFAULT_TEXT_GENERATION_REASONING_EFFORT);
-      // #endregion kw:prompt-coach
+        DEFAULT_TEXT_GENERATION_REASONING_EFFORT;
       const serviceTier =
         resolved || fellBack ? undefined : getCodexServiceTierOptionValue(modelSelection);
       const binary = effectiveConfig.binaryPath || "codex";
@@ -394,65 +333,6 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
             }
           : {}),
       };
-      // #region kw:prompt-coach
-      const coachArgs: string[] = [];
-      const mounts: string[] = [];
-      if (coachInstructions) {
-        const instructions = yield* Effect.acquireRelease(
-          writeTempFile(operation, "coach", coachInstructions),
-          removeTempFileDir,
-        );
-        const userHome = yield* HostProcess.HomeDirectory;
-        const codexHome = env.CODEX_HOME || path.join(userHome, ".codex");
-        const isolationError = (cause: unknown) =>
-          new TextGenerationError({
-            operation,
-            detail: "Não consegui separar as instruções pessoais do instrutor.",
-            cause,
-          });
-        const isolated = yield* fileSystem
-          .makeTempDirectoryScoped({ prefix: "t3code-coach-" })
-          .pipe(Effect.mapError(isolationError));
-        Object.assign(env, { HOME: isolated, CODEX_HOME: codexHome });
-        for (const name of ["AGENTS.md", "AGENTS.override.md"]) {
-          const file = path.join(codexHome, name);
-          if (!(yield* fileSystem.exists(file).pipe(Effect.mapError(isolationError)))) continue;
-          const real = yield* fileSystem.realPath(file).pipe(Effect.mapError(isolationError));
-          const empty = yield* fileSystem
-            .makeTempFileScoped()
-            .pipe(Effect.mapError(isolationError));
-          mounts.push("--ro-bind", empty, real);
-        }
-        coachArgs.push(
-          "--ignore-user-config",
-          "--ignore-rules",
-          "--config",
-          `model_instructions_file=${yield* encodeJsonForOperation(operation, instructions)}`,
-          "--config",
-          "project_doc_max_bytes=0",
-          "--config",
-          "include_environment_context=false",
-          "--config",
-          "include_permissions_instructions=false",
-          "--config",
-          "features.skip_host_skill_discovery=true",
-          "--config",
-          "skills.bundled.enabled=false",
-          "--config",
-          "features.memories=false",
-          "--config",
-          "features.multi_agent_v2=false",
-          "--config",
-          "agents.enabled=false",
-          "--config",
-          "features.view_image=false",
-          "--config",
-          "features.shell_tool=false",
-          "--config",
-          'web_search="disabled"',
-        );
-      }
-      // #endregion kw:prompt-coach
       const enabledMcpServers = yield* listEnabledMcpServers({
         operation,
         binary,
@@ -480,9 +360,6 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
         binary,
         [
           "exec",
-          // #region kw:prompt-coach
-          ...(onCoachUsage ? ["--json"] : []),
-          // #endregion kw:prompt-coach
           // Before launch args: a later table would replace servers their -c flags define.
           ...(mcpServersOff ? ["--config", mcpServersOff] : []),
           ...execLaunchArgs,
@@ -491,9 +368,6 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
           ...(mcpServersOff && launchArgsSetMcpTable ? ["--config", mcpServersOff] : []),
           // After launch args, so a launch arg's enabled=true cannot turn a server back on.
           ...codexMcpServerOffFlags(enabledMcpServers),
-          // #region kw:prompt-coach
-          ...coachArgs,
-          // #endregion kw:prompt-coach
           "--ephemeral",
           ...codexThreadSourceArgs(snapshot, operation),
           "--skip-git-repo-check",
@@ -519,24 +393,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
         ],
         { env: effectiveEnvironment },
       );
-      // #region kw:prompt-coach
-      const launch = mounts.length
-        ? {
-            command: "bwrap",
-            args: [
-              "--die-with-parent",
-              "--bind",
-              "/",
-              "/",
-              ...mounts,
-              "--",
-              spawnCommand.command,
-              ...spawnCommand.args,
-            ],
-          }
-        : spawnCommand;
-      const command = ChildProcess.make(launch.command, launch.args, {
-        // #endregion kw:prompt-coach
+      const command = ChildProcess.make(spawnCommand.command, spawnCommand.args, {
         env,
         cwd,
         shell: spawnCommand.shell,
@@ -579,21 +436,6 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
               : `Codex CLI command failed with code ${exitCode}.`,
         });
       }
-      // #region kw:prompt-coach
-      if (onCoachUsage) {
-        for (const line of stdout.trim().split("\n").reverse()) {
-          const turn = decodeCoachTurn(line);
-          if (Option.isNone(turn)) continue;
-          const { usage } = turn.value;
-          onCoachUsage({
-            input: usage.input_tokens,
-            cached: usage.cached_input_tokens,
-            output: usage.output_tokens,
-          });
-          break;
-        }
-      }
-      // #endregion kw:prompt-coach
     });
 
     const cleanup = Effect.all([removeTempFileDir(schemaPath), removeTempFileDir(outputPath)], {
@@ -641,19 +483,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
     }).pipe(Effect.ensuring(cleanup));
   });
 
-  // #region kw:prompt-coach
-  const generatePromptCoachAdvice: ProviderTextGeneration["generatePromptCoachAdvice"] = (input) =>
-    runCodexJson({
-      ...input,
-      operation: "generatePromptCoachAdvice",
-      outputSchema: PromptCoachReading,
-      coachInstructions: input.instructions,
-    });
-  return {
-    ...TextGenerationOperations.fromRunner("CodexTextGeneration", runCodexJson, {
-      enforcesOutputSchema: true,
-    }),
-    generatePromptCoachAdvice,
-  };
-  // #endregion kw:prompt-coach
+  return TextGenerationOperations.fromRunner("CodexTextGeneration", runCodexJson, {
+    enforcesOutputSchema: true,
+  });
 });

@@ -104,23 +104,6 @@ export function countPreparingComposerImages(targetKey: string): number {
   return getPreparingComposerImages(targetKey).length;
 }
 
-// #region kw:prompt-coach
-export function waitForPreparingComposerImages(targetKey: string, signal: AbortSignal) {
-  if (signal.aborted || !countPreparingComposerImages(targetKey)) return;
-  return new Promise<void>((resolve) => {
-    const finish = () => {
-      unsubscribe();
-      signal.removeEventListener("abort", finish);
-      resolve();
-    };
-    const unsubscribe = usePreparingComposerImageStore.subscribe(() => {
-      if (!countPreparingComposerImages(targetKey)) finish();
-    });
-    signal.addEventListener("abort", finish, { once: true });
-  });
-}
-// #endregion kw:prompt-coach
-
 export function addPreparingComposerImages(
   targetKey: string,
   images: ReadonlyArray<PreparingComposerImage>,

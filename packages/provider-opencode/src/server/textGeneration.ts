@@ -24,9 +24,6 @@ const OpenCodeTextGenerationOperation = Schema.Literals([
   "generateThreadTitle",
   "generateReviewGuide",
   "generateTranscriptionPostProcessing",
-  // #region kw:prompt-coach
-  "generatePromptCoachAdvice",
-  // #endregion kw:prompt-coach
 ]);
 
 const openCodeTextGenerationErrorContext = {

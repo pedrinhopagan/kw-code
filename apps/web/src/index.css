@@ -3019,33 +3019,3 @@ code {
 .messages-timeline-scroll:focus-visible {
   outline: none;
 }
-
-/* #region kw:prompt-coach */
-@keyframes kw-coach-edit-flash {
-  0% {
-    background-color: color-mix(in oklab, var(--color-primary) 30%, transparent);
-  }
-  22% {
-    background-color: color-mix(in oklab, var(--color-primary) 26%, transparent);
-  }
-  100% {
-    background-color: transparent;
-  }
-}
-
-.composer-tiptap .kw-coach-edit-flash {
-  padding: 0.06em 0.2em;
-  margin-inline: -0.2em;
-  border-radius: 0.25rem;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-  animation: kw-coach-edit-flash 1500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .composer-tiptap .kw-coach-edit-flash {
-    animation-duration: 900ms;
-    animation-timing-function: ease-out;
-  }
-}
-/* #endregion kw:prompt-coach */

@@ -42,9 +42,6 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverGetConfig]: "server",
   [WS_METHODS.serverGetNpmRelease]: "server",
   [WS_METHODS.serverRefreshProviders]: "server",
-  // #region kw:prompt-coach
-  [WS_METHODS.promptCoach]: "provider",
-  // #endregion kw:prompt-coach
   [WS_METHODS.toolsList]: "server",
   [WS_METHODS.toolsAgentMcpServers]: "server",
   [WS_METHODS.serverUpdateProvider]: "server",

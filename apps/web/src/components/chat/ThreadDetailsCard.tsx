@@ -53,16 +53,10 @@ export function ThreadDetailsCard({
   threadRef,
   anchor,
   handle,
-  // #region kw:prompt-coach
-  preserveComposerFocus,
-  // #endregion kw:prompt-coach
   contentKey,
   onContextMenu,
   children,
 }: {
-  // #region kw:prompt-coach
-  preserveComposerFocus?: boolean;
-  // #endregion kw:prompt-coach
   threadRef: ScopedThreadRef;
   anchor: RefObject<Element | null>;
   handle: ReturnType<typeof PopoverCreateHandle>;
@@ -122,9 +116,7 @@ export function ThreadDetailsCard({
       // PR and issue lists, servers, repositories, tasks, lineage, side chats and automations scroll as they grow.
       // Counting them toward density would hide the section and workspace controls when the user asks to see more.
       const lists = element.querySelectorAll<HTMLElement>(
-        // #region kw:prompt-coach
-        "[data-prompt-coach], [data-thread-relationships-panel], [data-thread-side-chats-panel], [data-thread-details-pr-list], [data-thread-details-issue-list], [data-thread-automations-panel], [data-thread-details-server-overflow], [data-thread-details-repository-overflow], [data-thread-details-task-list]",
-        // #endregion kw:prompt-coach
+        "[data-thread-relationships-panel], [data-thread-side-chats-panel], [data-thread-details-pr-list], [data-thread-details-issue-list], [data-thread-automations-panel], [data-thread-details-server-overflow], [data-thread-details-repository-overflow], [data-thread-details-task-list]",
       );
       const fittingHeight = Math.max(
         0,
@@ -233,9 +225,6 @@ export function ThreadDetailsCard({
         role="dialog"
         data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
         initialFocus={() => {
-          // #region kw:prompt-coach
-          if (preserveComposerFocus) return false;
-          // #endregion kw:prompt-coach
           requestWorkspaceFocus({ area: "details" }, ownerDocument);
           return false;
         }}

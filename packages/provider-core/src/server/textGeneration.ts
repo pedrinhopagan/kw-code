@@ -1,9 +1,6 @@
 import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { TextGenerationError } from "@t3tools/contracts/git";
-// #region kw:prompt-coach
-import type { PromptCoachAdvice, PromptCoachReading } from "@t3tools/contracts/git";
-// #endregion kw:prompt-coach
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { PullRequestReviewGuide } from "@t3tools/contracts/pullRequestReviewGuide";
 import type { BranchNamingOptions } from "@t3tools/contracts/settings";
@@ -124,24 +121,7 @@ export interface TranscriptionPostProcessingResult {
   transcription: string;
 }
 
-// #region kw:prompt-coach
-export interface PromptCoachGenerationInput {
-  onCoachUsage?: (usage: Omit<NonNullable<PromptCoachAdvice["usage"]>, "model">) => void;
-  instructions: string;
-  attachments?: ReadonlyArray<ChatAttachment> | undefined;
-  cwd: string;
-  prompt: string;
-  modelSelection: ModelSelection;
-}
-// #endregion kw:prompt-coach
-
 export interface ProviderTextGeneration {
-  // #region kw:prompt-coach
-  readonly generatePromptCoachAdvice?: (
-    input: PromptCoachGenerationInput,
-  ) => Effect.Effect<PromptCoachReading, TextGenerationError>;
-  // #endregion kw:prompt-coach
-
   readonly generateTranscriptionPostProcessing: (
     input: TranscriptionPostProcessingInput,
   ) => Effect.Effect<TranscriptionPostProcessingResult, TextGenerationError>;

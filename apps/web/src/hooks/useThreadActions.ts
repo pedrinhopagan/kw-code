@@ -67,9 +67,6 @@ import { usePreviewMiniPlayerStore } from "../previewMiniPlayerStore";
 import { clearThreadPreviewState } from "../previewStateStore";
 import { useRightPanelStore } from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
-// #region kw:prompt-coach
-import { removePromptCoachHistory } from "~/kw/prompt-coach/promptCoachHistory";
-// #endregion kw:prompt-coach
 import { removeThreadDetailsExpanded } from "../threadDetailsExpandedStore";
 import { buildThreadRouteParams, resolveThreadRouteRef } from "../threadRoutes";
 import { formatWorktreePathForDisplay, getOrphanedWorktreePathForThread } from "../worktreeCleanup";
@@ -596,9 +593,6 @@ export function useThreadActions() {
         ]) {
           releaseComposerDraftUploads(ref);
           clearComposerDraftForThread(ref);
-          // #region kw:prompt-coach
-          removePromptCoachHistory(scopedThreadKey(ref));
-          // #endregion kw:prompt-coach
           removeThreadDetailsExpanded(ref);
         }
         expireThreadUndos(target, [...LIST_PLACEMENT_UNDO_KINDS, "archive"]);
@@ -809,9 +803,6 @@ export function useThreadActions() {
     refreshArchivedThreadsForEnvironment(threadRef.environmentId);
     releaseComposerDraftUploads(threadRef);
     clearComposerDraftForThread(threadRef);
-    // #region kw:prompt-coach
-    removePromptCoachHistory(scopedThreadKey(threadRef));
-    // #endregion kw:prompt-coach
     // The server deletes the thread's side chats with it.
     const cleanedSideChats = new Set<ThreadId>();
     for (const entry of entries) {
@@ -826,9 +817,6 @@ export function useThreadActions() {
       const sideChatRef = scopeThreadRef(threadRef.environmentId, entry.id);
       releaseComposerDraftUploads(sideChatRef);
       clearComposerDraftForThread(sideChatRef);
-      // #region kw:prompt-coach
-      removePromptCoachHistory(scopedThreadKey(sideChatRef));
-      // #endregion kw:prompt-coach
       removeThreadDetailsExpanded(sideChatRef);
     }
     clearProjectDraftThreadById(

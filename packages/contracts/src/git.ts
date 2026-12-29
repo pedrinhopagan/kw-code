@@ -12,9 +12,6 @@ import {
 } from "./baseSchemas.ts";
 import { SourceControlProviderError, SourceControlProviderInfo } from "./sourceControl.ts";
 import { VcsDriverKind } from "./vcs.ts";
-// #region kw:prompt-coach
-import { ChatAttachment, PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "./chatAttachment.ts";
-// #endregion kw:prompt-coach
 
 const TrimmedNonEmptyStringSchema = TrimmedNonEmptyString;
 const GitFilePath = Schema.String.check(Schema.isNonEmpty());
@@ -442,68 +439,6 @@ export class TextGenerationError extends Schema.TaggedError<TextGenerationError>
     return `Text generation failed in ${this.operation}: ${this.detail}`;
   }
 }
-
-// #region kw:prompt-coach
-export const PromptCoachInput = Schema.Struct({
-  prompt: Schema.String,
-  context: Schema.optionalKey(Schema.String),
-  attachments: Schema.optionalKey(
-    Schema.Array(ChatAttachment).check(Schema.isMaxLength(PROVIDER_SEND_TURN_MAX_ATTACHMENTS)),
-  ),
-  cwd: Schema.NullOr(TrimmedNonEmptyStringSchema),
-  projectTitle: Schema.NullOr(Schema.String),
-  threadTitle: Schema.NullOr(Schema.String),
-  messages: Schema.Array(Schema.Struct({ role: Schema.String, text: Schema.String })),
-  skills: Schema.Array(
-    Schema.Struct({
-      name: Schema.String,
-      description: Schema.String,
-      manual: Schema.optionalKey(Schema.Boolean),
-    }),
-  ),
-});
-export type PromptCoachInput = typeof PromptCoachInput.Type;
-
-const CoachSkill = Schema.Struct({ name: Schema.String, reason: Schema.String });
-const CoachTerms = Schema.Array(Schema.Struct({ written: Schema.String, better: Schema.String }));
-const CoachOption = Schema.Struct({ label: Schema.String, text: Schema.String });
-export const PromptCoachDecision = Schema.Struct({
-  question: Schema.String,
-  target: Schema.String,
-  options: Schema.Array(CoachOption),
-});
-export type PromptCoachDecision = typeof PromptCoachDecision.Type;
-export const PromptCoachReading = Schema.Struct({
-  decisions: Schema.Array(PromptCoachDecision),
-  skill: Schema.NullOr(CoachSkill),
-  terms: CoachTerms,
-});
-export type PromptCoachReading = typeof PromptCoachReading.Type;
-
-export const PromptCoachAdvice = Schema.Struct({
-  usage: Schema.optionalKey(
-    Schema.Struct({
-      model: Schema.String,
-      input: Schema.Number,
-      cached: Schema.Number,
-      output: Schema.Number,
-    }),
-  ),
-  goal: Schema.String,
-  decisions: Schema.optionalKey(Schema.Array(PromptCoachDecision)),
-  choice: Schema.optionalKey(
-    Schema.Struct({
-      target: Schema.String,
-      options: Schema.Array(Schema.Union([CoachOption, Schema.String])),
-    }),
-  ),
-  questions: Schema.Array(Schema.String),
-  tips: Schema.Array(Schema.String),
-  skills: Schema.Array(CoachSkill),
-  terms: CoachTerms,
-});
-export type PromptCoachAdvice = typeof PromptCoachAdvice.Type;
-// #endregion kw:prompt-coach
 
 /** Why GitManager, not the host, refused to open a pull request. Reported in analytics. */
 export const GitManagerFailureReason = Schema.Literals([

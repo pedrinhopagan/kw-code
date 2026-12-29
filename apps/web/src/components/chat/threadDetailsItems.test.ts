@@ -68,9 +68,6 @@ describe("thread details items", () => {
       "branchSync",
       // #endregion kw:branch-actions
       "machineLoad",
-      // #region kw:prompt-coach
-      "promptCoach",
-      // #endregion kw:prompt-coach
       "environment",
       "workspace",
       "openIn",

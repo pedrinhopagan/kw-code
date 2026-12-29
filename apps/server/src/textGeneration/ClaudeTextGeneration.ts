@@ -10,10 +10,6 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { TextGenerationError } from "@t3tools/contracts/git";
-// #region kw:prompt-coach
-import { PromptCoachReading } from "@t3tools/contracts/git";
-import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
-// #endregion kw:prompt-coach
 import type { ClaudeSettings } from "@t3tools/contracts/settings";
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
@@ -92,26 +88,10 @@ const NO_SESSION_PERSISTENCE_REJECTED = `error: unknown option '${NO_SESSION_PER
 const IMAGES_UNSUPPORTED =
   /image[^\n]*(?:not support|unsupported)|(?:not support|unsupported)[^\n]*image/i;
 
-// #region kw:prompt-coach
-const decodeCoachUsage = Schema.decodeUnknownOption(
-  Schema.Struct({
-    input_tokens: Schema.Number,
-    cache_read_input_tokens: Schema.optionalKey(Schema.Number),
-    cache_creation_input_tokens: Schema.optionalKey(Schema.Number),
-    output_tokens: Schema.Number,
-  }),
-);
-// #endregion kw:prompt-coach
 const ClaudeOutputEnvelope = Schema.Struct({
-  // #region kw:prompt-coach
-  usage: Schema.optionalKey(Schema.Unknown),
-  // #endregion kw:prompt-coach
   structured_output: Schema.Unknown,
 });
 const ClaudeOutputMessage = Schema.Struct({
-  // #region kw:prompt-coach
-  usage: Schema.optionalKey(Schema.Unknown),
-  // #endregion kw:prompt-coach
   type: Schema.String,
   structured_output: Schema.optionalKey(Schema.Unknown),
 });
@@ -233,10 +213,6 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
   const runClaudeJson = Effect.fn("runClaudeJson")(function* <S extends Schema.Top>({
     operation,
     cwd,
-    // #region kw:prompt-coach
-    coachInstructions,
-    onCoachUsage,
-    // #endregion kw:prompt-coach
     prompt,
     outputSchema: outputSchemaJson,
     modelSelection,
@@ -341,18 +317,6 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
     // `claude -p` accepts images only as content blocks of a stream-json user message.
     const apiModelId = resolveClaudeCatalogApiModelId(catalog, resolvedModelSelection);
     const imageBlocks = textOnlyModels.has(apiModelId) ? [] : yield* readImageBlocks(attachments);
-    // #region kw:prompt-coach
-    if (
-      operation === "generatePromptCoachAdvice" &&
-      attachments &&
-      imageBlocks.length !== attachments.filter((attachment) => attachment.type === "image").length
-    ) {
-      return yield* new TextGenerationError({
-        operation,
-        detail: "Não consegui enviar todas as imagens. Confira os anexos e o modelo do instrutor.",
-      });
-    }
-    // #endregion kw:prompt-coach
     const imageStdin =
       imageBlocks.length > 0
         ? `${yield* encodeJsonForOperation(
@@ -396,10 +360,7 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
                 CLAUDE_INVESTIGATION_DENIED,
               ]
             : ["--tools", ""]),
-          // #region kw:prompt-coach
-          ...(coachInstructions ? ["--system-prompt", coachInstructions] : []),
-          ...(investigate || coachInstructions ? ["--setting-sources", ""] : []),
-          // #endregion kw:prompt-coach
+          ...(investigate ? ["--setting-sources", ""] : []),
           "--disable-slash-commands",
           ...(noSessionPersistence ? [NO_SESSION_PERSISTENCE] : []),
           // managed-mcp.json already isolates servers and makes Claude reject this flag.
@@ -410,16 +371,7 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
         { env: claudeEnvironment },
       );
       const command = ChildProcess.make(spawnCommand.command, spawnCommand.args, {
-        // #region kw:prompt-coach
-        env: coachInstructions
-          ? {
-              ...claudeEnvironment,
-              CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
-              CLAUDE_CODE_DISABLE_ATTACHMENTS: "1",
-              CLAUDE_CODE_DISABLE_TERMINAL_TITLE: "1",
-            }
-          : claudeEnvironment,
-        // #endregion kw:prompt-coach
+        env: claudeEnvironment,
         cwd: workingDirectory,
         shell: spawnCommand.shell,
         stdin: {
@@ -469,12 +421,7 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
     const rawStdout = yield* runClaudeAttempt(true).pipe(
       // Text-only models (custom models behind Anthropic-compatible endpoints) reject image blocks.
       Effect.filterOrElse(
-        // #region kw:prompt-coach
-        (result) =>
-          operation === "generatePromptCoachAdvice" ||
-          result.exitCode === 0 ||
-          imageStdin === undefined,
-        // #endregion kw:prompt-coach
+        (result) => result.exitCode === 0 || imageStdin === undefined,
         (imageResult) =>
           runClaudeAttempt(false).pipe(
             Effect.tap((result) =>
@@ -533,19 +480,6 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
       ? output
       : output.findLast((message) => message.type === "result");
 
-    // #region kw:prompt-coach
-    if (onCoachUsage) {
-      const usage = decodeCoachUsage(envelope?.usage);
-      if (Option.isSome(usage)) {
-        const cached = usage.value.cache_read_input_tokens ?? 0;
-        onCoachUsage({
-          input: usage.value.input_tokens + cached + (usage.value.cache_creation_input_tokens ?? 0),
-          cached,
-          output: usage.value.output_tokens,
-        });
-      }
-    }
-    // #endregion kw:prompt-coach
     const decodeOutput = Schema.decodeEffect(outputSchemaJson);
     return yield* decodeOutput(envelope?.structured_output).pipe(
       Effect.catchTags({
@@ -561,24 +495,10 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
     );
   });
 
-  // #region kw:prompt-coach
-  const generatePromptCoachAdvice: ProviderTextGeneration["generatePromptCoachAdvice"] = (input) =>
-    Effect.scoped(
-      runClaudeJson({
-        ...input,
-        operation: "generatePromptCoachAdvice",
-        outputSchema: PromptCoachReading,
-        coachInstructions: input.instructions,
-      }),
-    );
-  const textGeneration = TextGenerationOperations.fromRunner(
+  return TextGenerationOperations.fromRunner(
     "ClaudeTextGeneration",
-    // #endregion kw:prompt-coach
     <S extends Schema.Top>(request: TextGenerationOperations.Request<S>) =>
       Effect.scoped(runClaudeJson(request)),
     { enforcesOutputSchema: true },
   );
-  // #region kw:prompt-coach
-  return { ...textGeneration, generatePromptCoachAdvice };
-  // #endregion kw:prompt-coach
 });
