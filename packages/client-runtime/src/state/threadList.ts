@@ -24,6 +24,9 @@ import {
   type EnvironmentThreadSearchMatch,
 } from "./threadSearch.ts";
 import { adjacentGroupMembers, placePinnedGroups } from "./threadGroups.ts";
+// #region kw:working-groups
+import { placeWorkingGroups } from "./threadGroups.ts";
+// #endregion kw:working-groups
 import { effectiveSnoozed } from "./threadSettled.ts";
 import { isShownUnderParent, movedThreadCopyKeys } from "./threadShell.ts";
 import {
@@ -286,6 +289,9 @@ export function partitionThreadList<T extends PartitionableThread>(
   }
 
   placePinnedGroups(pinned, active);
+  // #region kw:working-groups
+  if (workingShelfEnabled) placeWorkingGroups(active, working, checkWorking);
+  // #endregion kw:working-groups
   const pinnedThreads = adjacentGroupMembers(
     input.sortSections?.pinned(pinned) ?? sortPinnedThreadsByOrderKey(pinned),
   );

@@ -70,6 +70,23 @@ export function placePinnedGroups<T extends Grouped>(pinned: T[], active: T[]) {
   active.push(...stay);
 }
 
+// #region kw:working-groups
+export function placeWorkingGroups<T extends Grouped>(
+  active: T[],
+  working: T[],
+  isWorking: (thread: T) => boolean,
+) {
+  const workingGroups = new Set<string>();
+  for (const [groupId, members] of threadGroups(active))
+    if (members.every(isWorking)) workingGroups.add(groupId);
+  if (workingGroups.size === 0) return;
+  const stay: T[] = [];
+  for (const thread of active.splice(0))
+    (thread.group && workingGroups.has(thread.group.id) ? working : stay).push(thread);
+  active.push(...stay);
+}
+// #endregion kw:working-groups
+
 type Pinnable = Grouped & {
   readonly archivedAt: string | null;
   readonly pinnedAt?: string | null | undefined;
