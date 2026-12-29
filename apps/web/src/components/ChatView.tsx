@@ -418,7 +418,7 @@ import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { useBranchAgentRunner } from "~/kw/branch-actions/useBranchAgentRunner";
 import { TimelineContexts } from "~/kw/handoff-model-pick/HandoffModelPick";
 import { ResetCreditBanner } from "~/kw/reset-credit-banner/ResetCreditBanner";
-import { PromptCoach } from "~/kw/prompt-coach/PromptCoach";
+import { PromptCoachGuide, usePromptCoach } from "~/kw/prompt-coach/PromptCoach";
 // #endregion kw:imports
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import {
@@ -4081,6 +4081,29 @@ export default function ChatView(props: ChatViewProps) {
     runShellCommand: runSideChatShellCommandStable,
   };
 
+  // #region kw:prompt-coach
+  const promptCoach = usePromptCoach({
+    environmentId,
+    draftTarget: composerDraftTarget,
+    draftKey: composerDraftTargetKey,
+    composerRef,
+    provider: activeProviderStatus,
+    cwd: gitCwd,
+    projectTitle: activeProject?.title ?? null,
+    threadTitle: isServerThread ? (activeThread?.title ?? null) : null,
+    messages: timelineMessages,
+    enabled: Boolean(activeThread) && canOperateThread && !backgroundThread,
+    embedded,
+    reveal: () => {
+      if (!embedded && activeThreadRef && !threadPanelOpen) {
+        useRightPanelStore
+          .getState()
+          .setThreadPanelOpen(activeThreadRef, threadPanelPresentation, true);
+      }
+    },
+  });
+  // #endregion kw:prompt-coach
+
   if (!activeThread) {
     return embedded ? null : <NoActiveThreadState />;
   }
@@ -4335,19 +4358,11 @@ export default function ChatView(props: ChatViewProps) {
               />
               {/* #endregion kw:reset-credit-banner */}
               {/* #region kw:prompt-coach */}
-              <PromptCoach
-                environmentId={environmentId}
-                draftTarget={composerDraftTarget}
-                draftKey={composerDraftTargetKey}
-                composerRef={composerRef}
-                provider={activeProviderStatus}
-                cwd={gitCwd}
-                projectTitle={activeProject?.title ?? null}
-                threadTitle={isServerThread ? activeThread.title : null}
-                messages={timelineMessages}
-                enabled={canOperateThread && !backgroundThread}
-                embedded={embedded}
-              />
+              {embedded && promptCoach.state ? (
+                <div className="absolute end-3 top-3 z-30 max-h-[calc(100%-1.5rem)] w-70 max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border bg-popover p-3 text-popover-foreground shadow-lg">
+                  <PromptCoachGuide state={promptCoach.state} close={promptCoach.close} />
+                </div>
+              ) : null}
               {/* #endregion kw:prompt-coach */}
               {/* #region kw:handoff-model-pick */}
               <TimelineContexts
@@ -4872,6 +4887,9 @@ export default function ChatView(props: ChatViewProps) {
                 <ThreadDetailsPanelHost
                   anchor={threadPanelPopoverAnchorRef}
                   handle={threadPanelPopoverHandle}
+                  // #region kw:prompt-coach
+                  promptCoach={promptCoach}
+                  // #endregion kw:prompt-coach
                   forceNewWorktree={multipleModelSelections !== null}
                   environmentId={detailsEnvironmentId}
                   threadId={detailsThreadId}

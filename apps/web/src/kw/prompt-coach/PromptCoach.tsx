@@ -5,7 +5,7 @@ import { type PromptCoachAdvice, TextGenerationError } from "@t3tools/contracts/
 import type { ServerProvider } from "@t3tools/contracts/server";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
-import { XIcon } from "lucide-react";
+import { ChevronDownIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { isCommandPaletteOpen } from "~/commandPaletteBus";
@@ -13,6 +13,7 @@ import type { ComposerHandleRef } from "~/composerHandleContext";
 import { type ComposerThreadTarget, useComposerDraftStore } from "~/composerDraftStore";
 import { isSideChatShortcutTarget } from "~/components/chat/useChatShortcuts";
 import { Button } from "~/components/ui/button";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Spinner } from "~/components/ui/spinner";
 import { isEditableFocused } from "~/lib/editableFocus";
 import { isElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
@@ -43,7 +44,8 @@ const isWritingOutsideComposer = (target: EventTarget | null) =>
   isEditableFocused(target) &&
   !(isElementOfAnyWindow(target) && target.closest('[data-testid="composer-editor"]') !== null);
 
-export function PromptCoach(props: {
+export function usePromptCoach(props: {
+  readonly reveal: () => void;
   readonly environmentId: EnvironmentId;
   readonly draftTarget: ComposerThreadTarget;
   readonly draftKey: string;
@@ -68,10 +70,27 @@ export function PromptCoach(props: {
     setShown(null);
   };
 
-  const run = async (prompt: string) => {
+  const run = async () => {
+    if (!props.enabled) return;
+    props.reveal();
+    const composer = props.composerRef.current?.getSendContext();
     const { draftKey, draftTarget, environmentId, provider, cwd } = props;
     request.current?.abort();
     request.current = null;
+    if (!composer || composer.answeringPendingUserInput) {
+      setShown({
+        draftKey,
+        draftTarget,
+        state: {
+          kind: "failed",
+          detail: composer
+            ? gt`Conclua a resposta pendente antes de pedir dicas.`
+            : gt`O campo de mensagem ainda não está disponível.`,
+        },
+      });
+      return;
+    }
+    const prompt = composer.prompt;
     if (prompt.trim() === "") {
       setShown({ draftKey, draftTarget, state: { kind: "empty" } });
       return;
@@ -122,11 +141,9 @@ export function PromptCoach(props: {
       isWritingOutsideComposer(event.target)
     )
       return;
-    const composer = props.composerRef.current?.getSendContext();
-    if (!composer || composer.answeringPendingUserInput) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!event.repeat) void run(composer.prompt);
+    if (!event.repeat) void run();
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- attaches this chat's Alt+R listener to its window
   useEffect(() => {
@@ -145,73 +162,113 @@ export function PromptCoach(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stops the running agent when the chat unmounts
   useEffect(() => () => request.current?.abort(), []);
 
-  if (shown?.draftKey !== props.draftKey) return null;
-  const { state } = shown;
-  return (
-    <aside
-      role="status"
-      data-prompt-coach={state.kind}
-      className="absolute end-3 top-3 z-30 flex max-h-[calc(100%-1.5rem)] w-70 max-w-[calc(100%-1.5rem)] flex-col gap-4 overflow-y-auto rounded-2xl border bg-popover p-4 text-popover-foreground text-sm leading-relaxed shadow-lg transition-[opacity,translate] duration-200 ease-out starting:translate-x-2 starting:opacity-0 motion-reduce:transition-none"
+  return {
+    state: shown?.draftKey === props.draftKey ? shown.state : null,
+    enabled: props.enabled,
+    run,
+    close,
+  };
+}
+
+export type PromptCoachController = ReturnType<typeof usePromptCoach>;
+
+function revealGuide(node: HTMLElement | null) {
+  const block = node?.closest<HTMLElement>("[data-thread-details-block]");
+  if (!block) return;
+  const view = block.ownerDocument.defaultView;
+  if (!view) return;
+  const frame = view.requestAnimationFrame(() => {
+    if (!node?.isConnected) return;
+    const viewport = block.closest<HTMLElement>('[data-slot="scroll-area-viewport"]');
+    if (!viewport) return;
+    block.scrollIntoView({
+      block: block.offsetHeight > viewport.clientHeight ? "start" : "nearest",
+      inline: "nearest",
+    });
+  });
+  return () => view.cancelAnimationFrame(frame);
+}
+
+export function PromptCoachGuide({ state, close }: { state: CoachState; close: () => void }) {
+  const gt = useGT();
+  const dismiss = (
+    <Button
+      variant="ghost-muted"
+      size="icon-xs"
+      aria-label={state.kind === "loading" ? gt`Cancelar análise` : gt`Fechar dicas`}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={close}
     >
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1 text-muted-foreground">
-          {state.kind === "loading" ? (
-            <span className="flex items-center gap-2">
-              <Spinner className="size-3.5" />
-              {gt`Lendo seu prompt`}
-            </span>
-          ) : state.kind === "empty" ? (
-            gt`Escreva algo antes de pedir dicas.`
-          ) : state.kind === "failed" ? (
-            state.detail
-          ) : (
-            state.advice.goal
-          )}
-        </div>
-        <div className="-me-1.5 -mt-1 shrink-0">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label={gt`Fechar dicas`}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={close}
-          >
-            <XIcon />
-          </Button>
-        </div>
-      </div>
+      <XIcon />
+    </Button>
+  );
+  return (
+    <div
+      key={state.kind}
+      ref={revealGuide}
+      data-prompt-coach={state.kind}
+      aria-live="polite"
+      className="mt-1 border-t border-foreground/10 px-2 pt-2 text-sm leading-relaxed wrap-anywhere"
+    >
       {state.kind === "ready" ? (
-        <>
-          <ul className="flex flex-col gap-2.5">
-            {state.advice.tips.map((tip) => (
-              <li key={tip}>{tip}</li>
-            ))}
-          </ul>
-          {state.advice.skills.length > 0 ? (
-            <CoachSection title={gt`Skills`}>
-              {state.advice.skills.map((skill) => (
-                <li key={skill.name}>
-                  <span className="font-medium text-primary">${skill.name}</span>{" "}
-                  <span className="text-muted-foreground">{skill.reason}</span>
-                </li>
-              ))}
-            </CoachSection>
-          ) : null}
-          {state.advice.terms.length > 0 ? (
-            <CoachSection title={gt`Termos`}>
-              {state.advice.terms.map((term) => (
-                <li key={term.written}>
-                  <span className="text-muted-foreground">{term.written}</span>
-                  {" → "}
-                  {term.better}
-                </li>
-              ))}
-            </CoachSection>
-          ) : null}
-        </>
-      ) : null}
-    </aside>
+        <Collapsible defaultOpen>
+          <div className="flex items-center gap-1">
+            <CollapsibleTrigger className="group flex min-w-0 flex-1 items-center gap-1.5 py-1 text-start text-xs font-medium">
+              <ChevronDownIcon className="size-3.5 text-muted-foreground transition-transform group-aria-expanded:rotate-180" />
+              {gt`Guia do prompt`}
+            </CollapsibleTrigger>
+            {dismiss}
+          </div>
+          <CollapsiblePanel>
+            <div className="flex flex-col gap-3 pt-2 pb-1">
+              <p className="text-muted-foreground">{state.advice.goal}</p>
+              <ul className="flex flex-col gap-2.5">
+                {state.advice.tips.map((tip) => (
+                  <li key={tip}>{tip}</li>
+                ))}
+              </ul>
+              {state.advice.skills.length > 0 ? (
+                <CoachSection title={gt`Skills`}>
+                  {state.advice.skills.map((skill) => (
+                    <li key={skill.name}>
+                      <span className="font-medium text-primary">${skill.name}</span>{" "}
+                      <span className="text-muted-foreground">{skill.reason}</span>
+                    </li>
+                  ))}
+                </CoachSection>
+              ) : null}
+              {state.advice.terms.length > 0 ? (
+                <CoachSection title={gt`Termos`}>
+                  {state.advice.terms.map((term) => (
+                    <li key={term.written}>
+                      <span className="text-muted-foreground">{term.written}</span>
+                      {" → "}
+                      {term.better}
+                    </li>
+                  ))}
+                </CoachSection>
+              ) : null}
+            </div>
+          </CollapsiblePanel>
+        </Collapsible>
+      ) : (
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          {state.kind === "loading" && (
+            <span className="text-primary">
+              <Spinner size="sm" />
+            </span>
+          )}
+          <span className="min-w-0 flex-1">
+            {state.kind === "loading"
+              ? gt`Analisando o prompt…`
+              : state.kind === "empty"
+                ? gt`Escreva algo antes de pedir dicas.`
+                : state.detail}
+          </span>
+          {dismiss}
+        </div>
+      )}
+    </div>
   );
 }
 

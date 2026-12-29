@@ -20,6 +20,7 @@ import { ThreadDetailsBranch } from "~/kw/branch-actions/ThreadDetailsBranch";
 import type { BranchAgentRequest } from "~/kw/branch-actions/ThreadDetailsBranch.logic";
 import { ThreadDetailsGoal } from "~/kw/thread-goal/ThreadDetailsGoal";
 import { ThreadDetailsDockSwitch } from "~/kw/sidebar-icon-dock/ThreadDetailsDockSwitch";
+import type { PromptCoachController } from "~/kw/prompt-coach/PromptCoach";
 import { ThreadDetailsPromptCoach } from "~/kw/prompt-coach/ThreadDetailsPromptCoach";
 // #endregion kw:imports
 import { OpenInPicker } from "./OpenInPicker";
@@ -65,6 +66,9 @@ interface ThreadDetailsPanelProps extends Pick<
   ComponentProps<typeof ThreadDetailsCard>,
   "anchor" | "handle"
 > {
+  // #region kw:prompt-coach
+  promptCoach: PromptCoachController;
+  // #endregion kw:prompt-coach
   forceNewWorktree?: boolean;
   environmentId: EnvironmentId;
   threadId: ThreadId;
@@ -188,6 +192,9 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
       threadRef={{ environmentId: props.environmentId, threadId: props.threadId }}
       anchor={props.anchor}
       handle={props.handle}
+      // #region kw:prompt-coach
+      preserveComposerFocus={props.promptCoach.state !== null}
+      // #endregion kw:prompt-coach
       contentKey={`${order.join()}:${THREAD_DETAILS_ITEMS.filter((item) => visible[item.id])
         .map((item) => item.id)
         .join()}:${showChanges}`}
@@ -366,12 +373,14 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             <ThreadDetailsMachineLoad environmentId={props.environmentId} />
           ) : null,
           // #region kw:prompt-coach
-          promptCoach: visible.promptCoach ? (
-            <ThreadDetailsPromptCoach
-              environmentId={props.environmentId}
-              key={props.environmentId}
-            />
-          ) : null,
+          promptCoach:
+            visible.promptCoach || props.promptCoach.state ? (
+              <ThreadDetailsPromptCoach
+                coach={props.promptCoach}
+                environmentId={props.environmentId}
+                key={props.environmentId}
+              />
+            ) : null,
           // #endregion kw:prompt-coach
         };
         return (

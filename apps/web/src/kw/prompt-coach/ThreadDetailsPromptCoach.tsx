@@ -29,7 +29,15 @@ import { getTextGenerationModelOptionsByInstance } from "~/modelSelection";
 import { providerInstanceEntriesFor } from "~/providerInstances";
 import { serverEnvironment } from "~/state/server";
 
-export function ThreadDetailsPromptCoach({ environmentId }: { environmentId: EnvironmentId }) {
+import { PromptCoachGuide, type PromptCoachController } from "./PromptCoach";
+
+export function ThreadDetailsPromptCoach({
+  environmentId,
+  coach,
+}: {
+  environmentId: EnvironmentId;
+  coach: PromptCoachController;
+}) {
   const gt = useGT();
   const settings = useEnvironmentSettings(environmentId);
   const update = useUpdateEnvironmentSettings(environmentId);
@@ -61,7 +69,16 @@ export function ThreadDetailsPromptCoach({ environmentId }: { environmentId: Env
     <div className="flex flex-col gap-1 px-2.5 py-2.5">
       <div className="flex items-center gap-2 ps-2">
         <span className="text-xs font-medium">{gt`Instrutor`}</span>
-        <Kbd>Alt+R</Kbd>
+        <button
+          type="button"
+          className="inline-flex cursor-pointer rounded hover:text-primary"
+          aria-label={gt`Analisar prompt`}
+          disabled={!coach.enabled || coach.state?.kind === "loading"}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={coach.run}
+        >
+          <Kbd>Alt+R</Kbd>
+        </button>
         <Button
           variant="ghost-muted"
           size="xs"
@@ -115,6 +132,7 @@ export function ThreadDetailsPromptCoach({ environmentId }: { environmentId: Env
           />
         )}
       </div>
+      {coach.state && <PromptCoachGuide state={coach.state} close={coach.close} />}
       <Dialog
         open={draft !== null}
         onOpenChange={(open) => {
