@@ -440,6 +440,26 @@ export class TextGenerationError extends Schema.TaggedError<TextGenerationError>
   }
 }
 
+// #region kw:prompt-coach
+export const PromptCoachInput = Schema.Struct({
+  prompt: Schema.String,
+  cwd: Schema.NullOr(TrimmedNonEmptyStringSchema),
+  projectTitle: Schema.NullOr(Schema.String),
+  threadTitle: Schema.NullOr(Schema.String),
+  messages: Schema.Array(Schema.Struct({ role: Schema.String, text: Schema.String })),
+  skills: Schema.Array(Schema.Struct({ name: Schema.String, description: Schema.String })),
+});
+export type PromptCoachInput = typeof PromptCoachInput.Type;
+
+export const PromptCoachAdvice = Schema.Struct({
+  goal: Schema.String,
+  tips: Schema.Array(Schema.String),
+  skills: Schema.Array(Schema.Struct({ name: Schema.String, reason: Schema.String })),
+  terms: Schema.Array(Schema.Struct({ written: Schema.String, better: Schema.String })),
+});
+export type PromptCoachAdvice = typeof PromptCoachAdvice.Type;
+// #endregion kw:prompt-coach
+
 /** Why GitManager, not the host, refused to open a pull request. Reported in analytics. */
 export const GitManagerFailureReason = Schema.Literals([
   "branch-missing",

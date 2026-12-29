@@ -190,6 +190,9 @@ import {
   VcsRefreshStatusResponse,
   VcsStatusStreamEvent,
 } from "./git.ts";
+// #region kw:prompt-coach
+import { PromptCoachAdvice, PromptCoachInput, TextGenerationError } from "./git.ts";
+// #endregion kw:prompt-coach
 import {
   ReviewBranchCommitsInput,
   ReviewBranchCommitsResult,
@@ -652,6 +655,9 @@ export const WS_METHODS = {
   serverGetConfig: "server.getConfig",
   serverGetNpmRelease: "server.getNpmRelease",
   serverRefreshProviders: "server.refreshProviders",
+  // #region kw:prompt-coach
+  promptCoach: "kw.promptCoach",
+  // #endregion kw:prompt-coach
   toolsList: "tools.list",
   toolsAgentMcpServers: "tools.agentMcpServers",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
@@ -851,6 +857,14 @@ const WsServerGetConfigRpc = Rpc.make(WS_METHODS.serverGetConfig, {
   success: ServerConfig,
   error: Schema.Union([KeybindingsConfigError, ServerSettingsError, EnvironmentAuthorizationError]),
 });
+
+// #region kw:prompt-coach
+const WsPromptCoachRpc = Rpc.make(WS_METHODS.promptCoach, {
+  payload: PromptCoachInput,
+  success: PromptCoachAdvice,
+  error: Schema.Union([TextGenerationError, EnvironmentAuthorizationError]),
+});
+// #endregion kw:prompt-coach
 
 export const WsServerRefreshProvidersRpc = Rpc.make(WS_METHODS.serverRefreshProviders, {
   payload: Schema.Struct({
@@ -2823,6 +2837,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerProbeRpc,
   WsServerGetConfigRpc,
   WsServerRefreshProvidersRpc,
+  // #region kw:prompt-coach
+  WsPromptCoachRpc,
+  // #endregion kw:prompt-coach
   WsToolsListRpc,
   WsToolsAgentMcpServersRpc,
   WsServerUpdateProviderRpc,

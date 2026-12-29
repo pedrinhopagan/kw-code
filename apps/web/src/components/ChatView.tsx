@@ -418,6 +418,7 @@ import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { useBranchAgentRunner } from "~/kw/branch-actions/useBranchAgentRunner";
 import { TimelineContexts } from "~/kw/handoff-model-pick/HandoffModelPick";
 import { ResetCreditBanner } from "~/kw/reset-credit-banner/ResetCreditBanner";
+import { PromptCoach } from "~/kw/prompt-coach/PromptCoach";
 // #endregion kw:imports
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import {
@@ -4333,6 +4334,21 @@ export default function ChatView(props: ChatViewProps) {
                 sources={serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES}
               />
               {/* #endregion kw:reset-credit-banner */}
+              {/* #region kw:prompt-coach */}
+              <PromptCoach
+                environmentId={environmentId}
+                draftTarget={composerDraftTarget}
+                draftKey={composerDraftTargetKey}
+                composerRef={composerRef}
+                provider={activeProviderStatus}
+                cwd={gitCwd}
+                projectTitle={activeProject?.title ?? null}
+                threadTitle={isServerThread ? activeThread.title : null}
+                messages={timelineMessages}
+                enabled={canOperateThread && !backgroundThread}
+                embedded={embedded}
+              />
+              {/* #endregion kw:prompt-coach */}
               {/* #region kw:handoff-model-pick */}
               <TimelineContexts
                 workspace={threadWorkspace}

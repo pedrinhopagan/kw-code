@@ -10,6 +10,10 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { TextGenerationError } from "@t3tools/contracts/git";
+// #region kw:prompt-coach
+import { PromptCoachAdvice } from "@t3tools/contracts/git";
+import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
+// #endregion kw:prompt-coach
 import type { ClaudeSettings } from "@t3tools/contracts/settings";
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
@@ -495,10 +499,23 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
     );
   });
 
-  return TextGenerationOperations.fromRunner(
+  // #region kw:prompt-coach
+  const generatePromptCoachAdvice: ProviderTextGeneration["generatePromptCoachAdvice"] = (input) =>
+    Effect.scoped(
+      runClaudeJson({
+        ...input,
+        operation: "generatePromptCoachAdvice",
+        outputSchema: PromptCoachAdvice,
+      }),
+    );
+  const textGeneration = TextGenerationOperations.fromRunner(
     "ClaudeTextGeneration",
+    // #endregion kw:prompt-coach
     <S extends Schema.Top>(request: TextGenerationOperations.Request<S>) =>
       Effect.scoped(runClaudeJson(request)),
     { enforcesOutputSchema: true },
   );
+  // #region kw:prompt-coach
+  return { ...textGeneration, generatePromptCoachAdvice };
+  // #endregion kw:prompt-coach
 });
