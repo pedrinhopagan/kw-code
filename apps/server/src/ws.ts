@@ -4043,7 +4043,8 @@ const layerWsRpc = (
           [WS_METHODS.workflowsSubscribe]: (input) =>
             input.changes === true ? workflows.watch : Workflows.wholeLists(workflows.watch),
           // #region kw:prompt-coach
-          [WS_METHODS.promptCoach]: (input) => coachPrompt(providerInstances, config.cwd, input),
+          [WS_METHODS.promptCoach]: (input) =>
+            coachPrompt(providerInstances, serverSettings, config.cwd, input),
           // #endregion kw:prompt-coach
           [WS_METHODS.workflowsCounts]: (_input) => workflows.counts,
           [WS_METHODS.workflowsGet]: (input) =>

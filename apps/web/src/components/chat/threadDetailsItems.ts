@@ -37,6 +37,9 @@ export const THREAD_DETAILS_ITEMS = [
     label: msg({ context: "thread details item: CPU, memory and disk use" })`Machine load`,
     defaultVisible: false,
   },
+  // #region kw:prompt-coach
+  { id: "promptCoach", label: msg("Instrutor de prompt"), defaultVisible: true },
+  // #endregion kw:prompt-coach
 ] as const;
 
 export type ThreadDetailsItemId = (typeof THREAD_DETAILS_ITEMS)[number]["id"];
@@ -116,6 +119,9 @@ export const THREAD_DETAILS_BLOCKS = [
     group: null,
     label: msg({ context: "thread details item: CPU, memory and disk use" })`Machine load`,
   },
+  // #region kw:prompt-coach
+  { id: "promptCoach", label: msg("Instrutor de prompt"), group: null },
+  // #endregion kw:prompt-coach
 ] as const;
 
 export type ThreadDetailsBlockId = (typeof THREAD_DETAILS_BLOCKS)[number]["id"];

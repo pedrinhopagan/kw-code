@@ -20,6 +20,7 @@ import { ThreadDetailsBranch } from "~/kw/branch-actions/ThreadDetailsBranch";
 import type { BranchAgentRequest } from "~/kw/branch-actions/ThreadDetailsBranch.logic";
 import { ThreadDetailsGoal } from "~/kw/thread-goal/ThreadDetailsGoal";
 import { ThreadDetailsDockSwitch } from "~/kw/sidebar-icon-dock/ThreadDetailsDockSwitch";
+import { ThreadDetailsPromptCoach } from "~/kw/prompt-coach/ThreadDetailsPromptCoach";
 // #endregion kw:imports
 import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
@@ -364,6 +365,14 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           machineLoad: visible.machineLoad ? (
             <ThreadDetailsMachineLoad environmentId={props.environmentId} />
           ) : null,
+          // #region kw:prompt-coach
+          promptCoach: visible.promptCoach ? (
+            <ThreadDetailsPromptCoach
+              environmentId={props.environmentId}
+              key={props.environmentId}
+            />
+          ) : null,
+          // #endregion kw:prompt-coach
         };
         return (
           <>

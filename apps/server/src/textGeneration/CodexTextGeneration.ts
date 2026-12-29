@@ -9,6 +9,11 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { TextGenerationError } from "@t3tools/contracts/git";
+// #region kw:prompt-coach
+import { PromptCoachAdvice } from "@t3tools/contracts/git";
+import { getProviderOptionCurrentValue } from "@t3tools/shared/model";
+import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
+// #endregion kw:prompt-coach
 import { DEFAULT_TEXT_GENERATION_REASONING_EFFORT } from "@t3tools/contracts/model";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { CodexSettings } from "@t3tools/contracts/settings";
@@ -308,6 +313,14 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
           (entry) => entry.slug === requestedModel,
         )?.slug ??
         listed.find((candidate) => codexModelFamily(candidate.slug) === requestedFamily)?.slug;
+      // #region kw:prompt-coach
+      if (operation === "generatePromptCoachAdvice" && matchedModel !== requestedModel) {
+        return yield* new TextGenerationError({
+          operation,
+          detail: "Modelo indisponível. Escolha outro no painel do instrutor.",
+        });
+      }
+      // #endregion kw:prompt-coach
       const model =
         matchedModel ??
         listed.find((candidate) => candidate.isDefault)?.slug ??
@@ -317,11 +330,25 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
       // The selection's options were chosen for the requested model and may not fit a fallback.
       const fellBack = matchedModel === undefined && model !== requestedModel;
       const launchArgs = resolveCodexLaunchArgs(effectiveConfig.launchArgs, effectiveEnvironment);
+      // #region kw:prompt-coach
+      const coachEffort =
+        operation === "generatePromptCoachAdvice"
+          ? getProviderOptionCurrentValue(
+              models
+                .find((candidate) => candidate.slug === model)
+                ?.capabilities?.optionDescriptors?.find(
+                  (option) => option.id === "reasoningEffort",
+                ),
+            )
+          : undefined;
+      // #endregion kw:prompt-coach
       const reasoningEffort =
         (fellBack
           ? undefined
           : getModelSelectionStringOptionValue(modelSelection, "reasoningEffort")) ??
-        DEFAULT_TEXT_GENERATION_REASONING_EFFORT;
+        // #region kw:prompt-coach
+        (typeof coachEffort === "string" ? coachEffort : DEFAULT_TEXT_GENERATION_REASONING_EFFORT);
+      // #endregion kw:prompt-coach
       const serviceTier =
         resolved || fellBack ? undefined : getCodexServiceTierOptionValue(modelSelection);
       const binary = effectiveConfig.binaryPath || "codex";
@@ -371,6 +398,11 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
           ...(mcpServersOff && launchArgsSetMcpTable ? ["--config", mcpServersOff] : []),
           // After launch args, so a launch arg's enabled=true cannot turn a server back on.
           ...codexMcpServerOffFlags(enabledMcpServers),
+          // #region kw:prompt-coach
+          ...(operation === "generatePromptCoachAdvice"
+            ? ["--config", "features.shell_tool=false", "--config", 'web_search="disabled"']
+            : []),
+          // #endregion kw:prompt-coach
           "--ephemeral",
           ...codexThreadSourceArgs(snapshot, operation),
           "--skip-git-repo-check",
@@ -486,7 +518,18 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
     }).pipe(Effect.ensuring(cleanup));
   });
 
-  return TextGenerationOperations.fromRunner("CodexTextGeneration", runCodexJson, {
-    enforcesOutputSchema: true,
-  });
+  // #region kw:prompt-coach
+  const generatePromptCoachAdvice: ProviderTextGeneration["generatePromptCoachAdvice"] = (input) =>
+    runCodexJson({
+      ...input,
+      operation: "generatePromptCoachAdvice",
+      outputSchema: PromptCoachAdvice,
+    });
+  return {
+    ...TextGenerationOperations.fromRunner("CodexTextGeneration", runCodexJson, {
+      enforcesOutputSchema: true,
+    }),
+    generatePromptCoachAdvice,
+  };
+  // #endregion kw:prompt-coach
 });

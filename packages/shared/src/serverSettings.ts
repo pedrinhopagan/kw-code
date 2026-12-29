@@ -686,6 +686,11 @@ export function applyServerSettingsPatch(
     ...(patch.fallbackModelSelection !== undefined
       ? { fallbackModelSelection: patch.fallbackModelSelection }
       : {}),
+    // #region kw:prompt-coach
+    ...(patch.promptCoachModelSelection !== undefined
+      ? { promptCoachModelSelection: patch.promptCoachModelSelection }
+      : {}),
+    // #endregion kw:prompt-coach
     ...(patch.speechPostProcessingModelSelection !== undefined
       ? { speechPostProcessingModelSelection: patch.speechPostProcessingModelSelection }
       : {}),
