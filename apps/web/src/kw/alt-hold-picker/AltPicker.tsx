@@ -11,6 +11,7 @@ import { useGT } from "gt-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
+import { rememberedModelOptions } from "~/components/chat/useComposerSelection";
 import { ProviderInstanceIcon } from "~/components/chat/ProviderInstanceIcon";
 import { getTriggerDisplayModelName, type ModelEsque } from "~/components/chat/providerIconUtils";
 import { type TraitsSelectionInput, useTraitsSelection } from "~/components/chat/TraitsPicker";
@@ -20,13 +21,23 @@ import { cn } from "~/lib/utils";
 import { registerModelPickerContent } from "~/modelPickerVisibility";
 import { isProviderInstancePickerReady, type ProviderInstanceEntry } from "~/providerInstances";
 import { PickerCursorScope } from "~/kw/picker-cursor/PickerCursor";
-import { type PickerColumn, pickerRows, rowBeside } from "~/kw/picker-cursor/pickerGrid";
 import { useProviderOrder } from "~/kw/provider-order/useProviderOrder";
 import { type PickerArrow, useAltPickerHandle } from "./altHoldPicker";
 
-const MAX_ROWS = 10;
-const ROW_UNITS = 6;
-const COLUMN = "flex min-h-0 flex-col overflow-y-auto overscroll-contain p-1 scrollbar-none";
+type PickerColumn = "account" | "model" | "effort";
+
+const COLUMNS: ReadonlyArray<PickerColumn> = ["account", "model", "effort"];
+const ROWS: Record<PickerColumn, string> = {
+  account: "[data-model-picker-provider] button",
+  model: "[role='option']",
+  effort: "[data-effort-level]:not(:disabled)",
+};
+const CHOSEN: Record<PickerColumn, string> = {
+  account: "[aria-pressed='true']",
+  model: "[data-selected]",
+  effort: "[aria-checked='true']",
+};
+const COLUMN = "flex flex-col overflow-y-auto overscroll-contain p-1 scrollbar-none";
 const ROW =
   "flex h-6 w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-sm px-2 text-left text-xs whitespace-nowrap text-foreground outline-none hover:bg-foreground/[0.07] disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -49,8 +60,10 @@ export function AltPicker(props: AltPickerProps) {
   const gt = useGT();
   const view = useOwnerWindow();
   const rootRef = useRef<HTMLDivElement>(null);
-  const unconfirmedRef = useRef<{ column: PickerColumn; onlyPassing: boolean } | null>(null);
-  const [shownInstanceId, setShownInstanceId] = useState(props.activeInstanceId);
+  const [draft, setDraft] = useState<{
+    instanceId: ProviderInstanceId;
+    model: string;
+  } | null>(null);
   const { favorites } = useEnvironmentModelPreferences(props.environmentId);
   const providerOrder = useProviderOrder();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this picker's mount to global keydown handlers
@@ -96,109 +109,80 @@ export function AltPicker(props: AltPickerProps) {
     .filter(
       ({ entry, models }) => entry.instanceId === props.activeInstanceId || models.length > 0,
     );
-  const shown = accounts.find(({ entry }) => entry.instanceId === shownInstanceId);
+  const chosen = draft ?? { instanceId: props.activeInstanceId, model: props.activeModel };
+  const shown = accounts.find(({ entry }) => entry.instanceId === chosen.instanceId);
   const models = shown?.models ?? [];
-  const keptModel =
-    shown &&
-    (resolveSelectableModel(
-      shown.entry.driverKind,
+  const isPending =
+    chosen.instanceId !== props.activeInstanceId || chosen.model !== props.activeModel;
+  const traits: TraitsSelectionInput | null =
+    props.traits && shown && isPending
+      ? {
+          ...props.traits,
+          provider: shown.entry.driverKind,
+          instanceId: chosen.instanceId,
+          model: chosen.model,
+          models: shown.entry.models,
+          modelOptions: rememberedModelOptions(chosen.instanceId, chosen.model),
+          reportedModelSelection: null,
+        }
+      : props.traits;
+
+  const chooseAccount = (instanceId: ProviderInstanceId) => {
+    const account = accounts.find(({ entry }) => entry.instanceId === instanceId);
+    if (!account) return;
+    const sameModel = resolveSelectableModel(
+      account.entry.driverKind,
       props.activeModel,
       props.modelOptionsByInstance
-        .get(shownInstanceId)
-        ?.filter((option) => models.some((model) => model.slug === option.slug)) ?? [],
-    ) ??
-      models[0]?.slug);
-  const rowCount = Math.min(
-    MAX_ROWS,
-    Math.max(accounts.length, ...accounts.map((account) => account.models.length)),
-  );
-  const widestLabel = accounts
-    .flatMap((account) => account.models)
-    .reduce((widest, { label }) => (label.length > widest.length ? label : widest), "");
-
-  const pick = (instanceId: ProviderInstanceId, model: string | undefined) => {
-    unconfirmedRef.current = null;
-    if (model === undefined) return;
+        .get(instanceId)
+        ?.filter((option) => account.models.some((model) => model.slug === option.slug)) ?? [],
+    );
+    const model = sameModel ?? account.models[0]?.slug;
+    if (model !== undefined) setDraft({ instanceId, model });
+  };
+  const pick = (instanceId: ProviderInstanceId, model: string) => {
+    setDraft({ instanceId, model });
     if (instanceId === props.activeInstanceId && model === props.activeModel) return;
     props.onPick(instanceId, model);
+  };
+  const pickPending = () => {
+    if (isPending) pick(chosen.instanceId, chosen.model);
   };
   const land = (row: HTMLElement | null | undefined) => {
     row?.focus({ preventScroll: true });
     row?.scrollIntoView({ block: "nearest" });
-  };
-  const showFocusedAccount = () => {
-    const instanceId = rootRef.current?.ownerDocument.activeElement?.closest<HTMLElement>(
-      "[data-model-picker-provider]",
-    )?.dataset.modelPickerProvider;
-    if (instanceId) flushSync(() => setShownInstanceId(instanceId as ProviderInstanceId));
-  };
-  const focusedRow = (root: HTMLElement) => {
-    const active = root.ownerDocument.activeElement;
-    for (const column of ["effort", "model", "account"] as const) {
-      const row = pickerRows(root, column).find((candidate) => candidate === active);
-      if (row) return { column, row };
-    }
-    return null;
-  };
-
-  const moveInside = (root: HTMLElement, column: PickerColumn, row: HTMLElement, step: 1 | -1) => {
-    const rows = pickerRows(root, column);
-    const next = rows[rows.indexOf(row) + step];
-    if (!next) return;
-    land(next);
-    if (column === "effort") {
-      unconfirmedRef.current = null;
-      next.click();
-      return;
-    }
-    unconfirmedRef.current = { column, onlyPassing: false };
-    if (column === "account") showFocusedAccount();
-  };
-  const moveAcross = (root: HTMLElement, column: PickerColumn, row: HTMLElement, step: 1 | -1) => {
-    if (column === "account") {
-      if (step === -1) return;
-      land(rowBeside(row, "model"));
-      unconfirmedRef.current = {
-        column: "model",
-        onlyPassing: shownInstanceId === props.activeInstanceId,
-      };
-      return;
-    }
-    if (column === "effort") {
-      if (step === 1) return;
-      land(rowBeside(row, "model"));
-      unconfirmedRef.current = { column: "model", onlyPassing: true };
-      return;
-    }
-    if (step === -1) {
-      const account = rowBeside(row, "account");
-      if (!account) return;
-      land(account);
-      unconfirmedRef.current = { column: "account", onlyPassing: true };
-      showFocusedAccount();
-      return;
-    }
-    if (unconfirmedRef.current?.onlyPassing === false) flushSync(() => row.click());
-    const effort = rowBeside(row, "effort");
-    if (!effort) return;
-    land(effort);
-    unconfirmedRef.current = { column: "effort", onlyPassing: true };
   };
 
   useAltPickerHandle({
     navigate: (arrow: PickerArrow) => {
       const root = rootRef.current;
       if (!root) return;
-      let from = focusedRow(root);
-      if (!from) {
-        land(altPickerEntryRow(root));
-        from = focusedRow(root);
-      }
-      if (!from) return;
+      const active = root.ownerDocument.activeElement;
+      if (!root.contains(active)) land(altPickerEntryRow(root));
+      const from = root.ownerDocument.activeElement;
+      const column = COLUMNS.find((candidate) => from?.matches(ROWS[candidate]));
+      if (!from || !column) return;
       root.querySelector("[data-picker-scope]")?.setAttribute("data-picker-keyboard", "");
       const step = arrow === "ArrowDown" || arrow === "ArrowRight" ? 1 : -1;
-      const move = arrow === "ArrowUp" || arrow === "ArrowDown" ? moveInside : moveAcross;
-      move(root, from.column, from.row, step);
+      if (arrow === "ArrowLeft" || arrow === "ArrowRight") {
+        const beside = COLUMNS[COLUMNS.indexOf(column) + step];
+        if (beside) land(chosenRow(root, beside));
+        return;
+      }
+      const rows = [...root.querySelectorAll<HTMLElement>(ROWS[column])];
+      const next = rows[rows.indexOf(from as HTMLElement) + step];
+      if (!next) return;
+      land(next);
+      if (column === "account") {
+        const instanceId = next.closest<HTMLElement>("[data-model-picker-provider]")?.dataset
+          .modelPickerProvider;
+        flushSync(() => chooseAccount(instanceId as ProviderInstanceId));
+      } else if (column === "model") {
+        const model = models[rows.indexOf(next)];
+        if (model) flushSync(() => setDraft({ instanceId: model.instanceId, model: model.slug }));
+      } else {
+        next.click();
+      }
     },
     pickNumber: (number) => {
       const model = models[number - 1];
@@ -207,38 +191,33 @@ export function AltPicker(props: AltPickerProps) {
       if (rootRef.current) land(altPickerEntryRow(rootRef.current));
     },
     confirm: () => {
-      const root = rootRef.current;
-      const from = root && focusedRow(root);
-      if (!from || unconfirmedRef.current?.column !== from.column) return false;
-      if (from.column === "account") pick(shownInstanceId, keptModel);
-      else from.row.click();
-      return true;
+      pickPending();
+      return isPending;
     },
   });
 
   return (
     <div ref={rootRef} data-alt-picker>
-      <PickerCursorScope className="flex max-w-(--available-width) divide-x divide-border/60">
+      <PickerCursorScope className="flex h-44 w-74 divide-x divide-border/60">
         {accounts.length > 1 ? (
           <div
             data-model-picker-sidebar
             role="group"
             aria-label={gt`Providers`}
-            className={COLUMN}
-            style={{ maxHeight: `calc(var(--spacing) * ${MAX_ROWS * ROW_UNITS + 2})` }}
+            className={cn(COLUMN, "w-26 shrink-0")}
           >
             {accounts.map(({ entry }) => (
               <div
                 key={entry.instanceId}
                 data-model-picker-provider={entry.instanceId}
-                data-current-account={entry.instanceId === props.activeInstanceId || undefined}
+                data-current-account={entry.instanceId === chosen.instanceId || undefined}
               >
                 <button
                   type="button"
                   tabIndex={-1}
-                  aria-pressed={entry.instanceId === shownInstanceId}
+                  aria-pressed={entry.instanceId === chosen.instanceId}
                   className={ROW}
-                  onClick={() => setShownInstanceId(entry.instanceId)}
+                  onClick={() => chooseAccount(entry.instanceId)}
                 >
                   <ProviderInstanceIcon
                     driverKind={entry.driverKind}
@@ -249,7 +228,7 @@ export function AltPicker(props: AltPickerProps) {
                     className="size-3.5"
                     iconClassName="size-3.5"
                   />
-                  <span className="max-w-32 truncate">{entry.displayName}</span>
+                  <span className="truncate">{entry.displayName}</span>
                 </button>
               </div>
             ))}
@@ -259,11 +238,7 @@ export function AltPicker(props: AltPickerProps) {
           data-model-picker-content
           role="listbox"
           aria-label={gt`Models`}
-          className={COLUMN}
-          style={{
-            minHeight: `calc(var(--spacing) * ${rowCount * ROW_UNITS + 2})`,
-            maxHeight: `calc(var(--spacing) * ${MAX_ROWS * ROW_UNITS + 2})`,
-          }}
+          className={cn(COLUMN, "min-w-0 flex-1")}
         >
           {models.map((model) => (
             <button
@@ -271,25 +246,24 @@ export function AltPicker(props: AltPickerProps) {
               type="button"
               role="option"
               tabIndex={-1}
-              aria-selected={model.slug === keptModel}
-              data-selected={model.slug === keptModel || undefined}
+              aria-selected={model.slug === chosen.model}
+              data-selected={model.slug === chosen.model || undefined}
               className={ROW}
               onClick={() => pick(model.instanceId, model.slug)}
             >
-              <span className="max-w-44 truncate">{model.label}</span>
+              <span className="truncate">{model.label}</span>
             </button>
           ))}
-          <div aria-hidden="true" className="invisible h-0 shrink-0 overflow-hidden px-2 text-xs">
-            <span className="block max-w-44 truncate">{widestLabel}</span>
-          </div>
         </div>
-        {props.traits ? <AltEffortColumn traits={props.traits} /> : null}
+        <div data-model-picker-effort className={cn(COLUMN, "w-21 shrink-0")}>
+          {traits ? <AltEffortLevels traits={traits} onChoose={pickPending} /> : null}
+        </div>
       </PickerCursorScope>
     </div>
   );
 }
 
-function AltEffortColumn(props: { traits: TraitsSelectionInput }) {
+function AltEffortLevels(props: { traits: TraitsSelectionInput; onChoose: () => void }) {
   const gt = useGT();
   const traits = useTraitsSelection(props.traits);
   const descriptor = [...traits.selectDescriptors, ...traits.booleanDescriptors].find(
@@ -313,12 +287,7 @@ function AltEffortColumn(props: { traits: TraitsSelectionInput }) {
   const locked =
     traits.ultrathinkInBodyText && descriptor.id === traits.primarySelectDescriptor?.id;
   return (
-    <div
-      data-model-picker-effort
-      role="radiogroup"
-      aria-label={descriptor.label}
-      className={COLUMN}
-    >
+    <div role="radiogroup" aria-label={descriptor.label}>
       {levels.map((level) => (
         <button
           key={level.id}
@@ -329,8 +298,11 @@ function AltEffortColumn(props: { traits: TraitsSelectionInput }) {
           data-effort-row
           data-effort-level={level.label}
           disabled={locked}
-          className={cn(ROW, "min-w-16")}
-          onClick={level.checked ? undefined : level.choose}
+          className={ROW}
+          onClick={() => {
+            props.onChoose();
+            if (!level.checked) level.choose();
+          }}
         >
           {level.label}
         </button>
@@ -339,10 +311,13 @@ function AltEffortColumn(props: { traits: TraitsSelectionInput }) {
   );
 }
 
+function chosenRow(root: ParentNode, column: PickerColumn): HTMLElement | null {
+  const rows = [...root.querySelectorAll<HTMLElement>(ROWS[column])];
+  return rows.find((row) => row.matches(CHOSEN[column])) ?? rows[0] ?? null;
+}
+
 export function altPickerEntryRow(root: ParentNode): HTMLElement | null {
   return (
-    root.querySelector<HTMLElement>('[data-effort-level][aria-checked="true"]:not(:disabled)') ??
-    root.querySelector<HTMLElement>('[role="option"][data-selected]') ??
-    root.querySelector<HTMLElement>('[role="option"]')
+    root.querySelector<HTMLElement>(`${ROWS.effort}${CHOSEN.effort}`) ?? chosenRow(root, "model")
   );
 }

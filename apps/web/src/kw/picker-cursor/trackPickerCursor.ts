@@ -110,14 +110,12 @@ export function trackPickerCursor(scope: HTMLElement, cursor: HTMLElement): () =
   };
   const onPointerDown = (event: PointerEvent) => {
     clicked = columnOf(event.target as Element);
-    delete scope.dataset.pickerLanded;
     delete scope.dataset.pickerKeyboard;
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (!scope.contains(event.target as Node)) return;
     if (["Alt", "Control", "Meta", "Shift"].includes(event.key)) return;
     scope.dataset.pickerKeyboard = "";
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") delete scope.dataset.pickerLanded;
   };
 
   const mutations = new view.MutationObserver((records) => {

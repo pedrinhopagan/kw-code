@@ -77,11 +77,6 @@ import {
 import { providerModelKey, sortProviderModelItems } from "@t3tools/client-runtime/model-ordering";
 // #region kw:imports
 import { useProviderOrder } from "~/kw/provider-order/useProviderOrder";
-import {
-  accountBesideModel,
-  landOnEffortRow,
-  wasOnlyPassingModel,
-} from "~/kw/picker-cursor/pickerGrid";
 // #endregion kw:imports
 import { hasRuntimeModelCatalog } from "../../providerModels";
 
@@ -1112,13 +1107,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     .closest("[data-model-picker-content]")
                     ?.querySelector("[data-model-picker-sidebar]");
                   const button =
-                    // #region kw:picker-cursor
-                    (e.key === "ArrowLeft" ? accountBesideModel(e.currentTarget) : null) ??
-                    // #endregion kw:picker-cursor
                     sidebar?.querySelector<HTMLButtonElement>(
                       'button[aria-pressed="true"]:not(:disabled)',
-                    ) ??
-                    sidebar?.querySelector<HTMLButtonElement>("button:not(:disabled)");
+                    ) ?? sidebar?.querySelector<HTMLButtonElement>("button:not(:disabled)");
                   if (button) {
                     e.preventDefault();
                     e.stopPropagation();
@@ -1150,15 +1141,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     : null;
                   const pickedNew =
                     highlighted !== null &&
-                    // #region kw:picker-cursor
-                    !wasOnlyPassingModel(e.currentTarget) &&
-                    // #endregion kw:picker-cursor
                     highlightedModelKeyRef.current !== activeModelKey &&
                     handleModelSelect(highlighted.slug, highlighted.instanceId) !== null;
                   if (!pickedNew) props.onFocusEffort();
-                  // #region kw:picker-cursor
-                  landOnEffortRow(e.currentTarget, pickedNew);
-                  // #endregion kw:picker-cursor
                   return;
                 }
                 if (e.key === "Enter" && highlightedModelKeyRef.current) {

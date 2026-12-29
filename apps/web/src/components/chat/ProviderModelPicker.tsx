@@ -39,7 +39,6 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { AltPicker, altPickerEntryRow } from "~/kw/alt-hold-picker/AltPicker";
 import { useOpenedByAltHold } from "~/kw/alt-hold-picker/altHoldPicker";
 import { PickerCursorScope } from "~/kw/picker-cursor/PickerCursor";
-import { landOnModelRow } from "~/kw/picker-cursor/pickerGrid";
 import type { TraitsSelectionInput } from "./TraitsPicker";
 // #endregion kw:imports
 
@@ -573,13 +572,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                       return;
                     event.preventDefault();
                     event.stopPropagation();
-                    // #region kw:picker-cursor
-                    const from = event.target as HTMLElement;
-                    // #endregion kw:picker-cursor
                     searchInputRef.current?.focus();
-                    // #region kw:picker-cursor
-                    landOnModelRow(from);
-                    // #endregion kw:picker-cursor
                   }}
                 >
                   {props.effortColumn}

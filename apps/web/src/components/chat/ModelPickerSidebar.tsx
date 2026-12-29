@@ -13,7 +13,6 @@ import {
   type ProviderInstanceEntry,
 } from "../../providerInstances";
 // #region kw:imports
-import { landOnModelRow } from "~/kw/picker-cursor/pickerGrid";
 import { SortableProviderRail } from "~/kw/provider-order/SortableProviderRail";
 // #endregion kw:imports
 
@@ -215,9 +214,6 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
         if (event.key === "ArrowRight") {
           event.preventDefault();
           props.onFocusSearch();
-          // #region kw:picker-cursor
-          landOnModelRow(event.target as HTMLElement);
-          // #endregion kw:picker-cursor
           return;
         }
       }}
