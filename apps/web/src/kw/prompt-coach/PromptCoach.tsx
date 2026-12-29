@@ -151,7 +151,7 @@ export function PromptCoach(props: {
     <aside
       role="status"
       data-prompt-coach={state.kind}
-      className="absolute end-3 top-3 z-30 flex max-h-[min(34rem,calc(100%-1.5rem))] w-70 max-w-[calc(100%-1.5rem)] flex-col gap-4 overflow-y-auto rounded-2xl border bg-popover p-4 text-popover-foreground text-sm leading-relaxed shadow-lg transition-[opacity,translate] duration-200 ease-out starting:translate-x-2 starting:opacity-0 motion-reduce:transition-none"
+      className="absolute end-3 top-3 z-30 flex max-h-[calc(100%-1.5rem)] w-70 max-w-[calc(100%-1.5rem)] flex-col gap-4 overflow-y-auto rounded-2xl border bg-popover p-4 text-popover-foreground text-sm leading-relaxed shadow-lg transition-[opacity,translate] duration-200 ease-out starting:translate-x-2 starting:opacity-0 motion-reduce:transition-none"
     >
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1 text-muted-foreground">
