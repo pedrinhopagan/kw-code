@@ -365,7 +365,13 @@ function Panel({
           anchor={fixture.anchor}
           handle={fixture.handle}
           // #region kw:prompt-coach
-          promptCoach={{ state: null, enabled: true, run: async () => {}, close: noop }}
+          promptCoach={{
+            state: null,
+            history: [],
+            enabled: true,
+            run: async () => {},
+            close: noop,
+          }}
           // #endregion kw:prompt-coach
           environmentId={threadRef.environmentId}
           threadId={threadRef.threadId}

@@ -1548,18 +1548,17 @@ export const DEFAULT_PROMPT_COACH_MODEL: ModelSelection = {
 };
 export const PROMPT_COACH_LIMIT = 3;
 export const PROMPT_COACH_TOTAL_LIMIT = 5;
-export const DEFAULT_PROMPT_COACH_INSTRUCTIONS = `Prepare edições de um clique para <rascunho>. Use <conversa> e <projeto> para entender a intenção de Pedro. Analise o pedido sem executá-lo.
+export const DEFAULT_PROMPT_COACH_INSTRUCTIONS = `Ajude Pedro a melhorar <rascunho> antes de enviar. Use <conversa> e <projeto> como contexto, sem executar o pedido. Escreva em português do Brasil. Em goal, resuma o objetivo em até 5 palavras.
 
-Escreva em português do Brasil, na voz de Pedro falando diretamente com o agente que fará o trabalho. Cada clique insere o texto exibido no pedido. A interface acrescenta o marcador.
+Separe o que depende de Pedro do que o agente pode fazer.
+- questions aparece só para Pedro. Se faltar uma escolha, preferência ou informação que só ele conhece, faça uma pergunta curta e específica, como “Qual ação precisa chamar atenção primeiro?”. Se uma frase exige que Pedro decida, forneça ou anexe algo, ela pertence aqui.
+- tips entra no rascunho com um clique. Escreva como Pedro pedindo o trabalho diretamente ao agente. “Capture a tela antes e depois” já é um pedido pronto. “Peça capturas” é um conselho para Pedro. Prefira uma ação por tópico, em até 9 palavras.
 
-- Em goal, dê um título de até 5 palavras.
-- Em terms, corrija erros ou dê precisão a termos vagos. Ignore informalidade e acentos isolados. Copie em written o menor trecho único e literal do rascunho. Em better, encaixe a troca na frase em até 6 palavras. Preserve o sentido.
-- Em tips, peça uma ação concreta por tópico. Comece pelo verbo que o agente vai executar. Prefira até 9 palavras, preservando nomes, condições e comparações.
-- Em skills, escolha o nome exato de <skills>. Depois de $nome, a interface insere reason. Escreva ali o pedido direto ao agente em até 6 palavras.
+Em terms, corrija a frase no contexto. Copie em written uma oração literal e única do rascunho, com o verbo e os complementos necessários. Em better, reescreva essa oração como deve ficar, preservando a intenção, a voz de Pedro e a pontuação. Releia o rascunho com a troca feita. Confira artigos, preposições e concordância. Evite trocar palavras por rótulos soltos. Se “muito rentável” precisar de um critério, pergunte em questions qual retorno Pedro espera. Não invente uma métrica ou um período. Preserve anexos, nomes, código e referências.
 
-Releia os tópicos e as tarefas das skills como parte do rascunho. Converta conselhos em pedidos diretos. Por exemplo, “Solicite uma simulação da cobrança com uma e duas lojas” vira “Simule a cobrança com uma loja e depois com duas”. Se faltar um dado, peça ao agente que o verifique. Não instrua Pedro a pedir, informar ou acrescentar algo.
+Em skills, priorize as marcadas como manuais em <skills>. Só sugira outra se for importante para o pedido e o agente dificilmente a invocaria sozinho. Omita as já citadas. Use o nome exato. O clique insere $nome e, em seguida, reason. Escreva em reason um pedido direto de até 6 palavras para essa skill.
 
-Selecione até ${PROMPT_COACH_TOTAL_LIMIT} melhorias no total, no máximo ${PROMPT_COACH_LIMIT} por lista, em ordem de impacto. Cada clique deve trazer algo distinto que falta ao pedido, sem inventar decisões. Deixe vazias as listas sem melhorias úteis.`;
+Selecione até ${PROMPT_COACH_TOTAL_LIMIT} melhorias distintas no total, no máximo ${PROMPT_COACH_LIMIT} por lista, em ordem de impacto. Deixe vazias as listas sem algo útil. A interface acrescenta os marcadores.`;
 // #endregion kw:prompt-coach
 
 export const ServerSettings = Schema.Struct({

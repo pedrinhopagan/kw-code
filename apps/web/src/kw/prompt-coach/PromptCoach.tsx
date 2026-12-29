@@ -1,7 +1,7 @@
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { resolveProviderSkillsForCwd } from "@t3tools/client-runtime/providerSkills";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { type PromptCoachAdvice, TextGenerationError } from "@t3tools/contracts/git";
+import { TextGenerationError } from "@t3tools/contracts/git";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
@@ -21,24 +21,16 @@ import { isTerminalFocused } from "~/lib/terminalFocus";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import type { ChatMessage } from "~/types";
+import { usePromptCoachHistory } from "./promptCoachHistory";
 import { PromptCoachActions } from "./PromptCoachActions";
 import { isPromptCoachShortcut, promptCoachMessages, promptCoachSkills } from "./promptCoach.logic";
 
 interface ShownCoach {
   readonly draftKey: string;
-  readonly draftTarget: ComposerThreadTarget;
   readonly state: CoachState;
 }
 
-type CoachState =
-  | { kind: "loading" }
-  | { kind: "empty" }
-  | {
-      kind: "ready";
-      advice: PromptCoachAdvice;
-      applied: ReadonlyMap<string, number>;
-    }
-  | { kind: "failed"; detail: string };
+type CoachState = { kind: "loading" } | { kind: "empty" } | { kind: "failed"; detail: string };
 
 const isTextGenerationError = Schema.is(TextGenerationError);
 
@@ -50,6 +42,7 @@ const isWritingOutsideComposer = (target: EventTarget | null) =>
   !(isElementOfAnyWindow(target) && target.closest('[data-testid="composer-editor"]') !== null);
 
 export function usePromptCoach(props: {
+  readonly threadKey: string;
   readonly reveal: () => void;
   readonly environmentId: EnvironmentId;
   readonly draftTarget: ComposerThreadTarget;
@@ -67,9 +60,15 @@ export function usePromptCoach(props: {
   const view = useOwnerWindow();
   const coach = useAtomCommand(serverEnvironment.promptCoach, { reportFailure: false });
   const [shown, setShown] = useState<ShownCoach | null>(null);
+  const { current, history, record, archive, update } = usePromptCoachHistory(
+    props.threadKey,
+    props.draftKey,
+  );
+  const transient = shown?.draftKey === props.draftKey ? shown.state : null;
   const request = useRef<AbortController | null>(null);
 
   const close = () => {
+    if (current && !transient) archive();
     request.current?.abort();
     request.current = null;
     setShown(null);
@@ -79,13 +78,12 @@ export function usePromptCoach(props: {
     if (!props.enabled) return;
     props.reveal();
     const composer = props.composerRef.current?.getSendContext();
-    const { draftKey, draftTarget, environmentId, provider, cwd } = props;
+    const { draftKey, environmentId, provider, cwd } = props;
     request.current?.abort();
     request.current = null;
     if (!composer || composer.answeringPendingUserInput) {
       setShown({
         draftKey,
-        draftTarget,
         state: {
           kind: "failed",
           detail: composer
@@ -97,12 +95,12 @@ export function usePromptCoach(props: {
     }
     const prompt = composer.prompt;
     if (prompt.trim() === "") {
-      setShown({ draftKey, draftTarget, state: { kind: "empty" } });
+      setShown({ draftKey, state: { kind: "empty" } });
       return;
     }
     const controller = new AbortController();
     request.current = controller;
-    setShown({ draftKey, draftTarget, state: { kind: "loading" } });
+    setShown({ draftKey, state: { kind: "loading" } });
     const result = await coach(
       {
         environmentId,
@@ -112,7 +110,9 @@ export function usePromptCoach(props: {
           projectTitle: props.projectTitle,
           threadTitle: props.threadTitle,
           messages: promptCoachMessages(props.messages),
-          skills: provider ? promptCoachSkills(resolveProviderSkillsForCwd(provider, cwd)) : [],
+          skills: provider
+            ? promptCoachSkills(resolveProviderSkillsForCwd(provider, cwd), prompt)
+            : [],
         },
       },
       { signal: controller.signal },
@@ -120,17 +120,13 @@ export function usePromptCoach(props: {
     if (request.current !== controller) return;
     request.current = null;
     if (result._tag === "Success") {
-      setShown({
-        draftKey,
-        draftTarget,
-        state: { kind: "ready", advice: result.value, applied: new Map() },
-      });
+      record(result.value);
+      setShown(null);
       return;
     }
     const failure = squashAtomCommandFailure(result);
     setShown({
       draftKey,
-      draftTarget,
       state: {
         kind: "failed",
         detail: isTextGenerationError(failure)
@@ -160,42 +156,53 @@ export function usePromptCoach(props: {
     view.addEventListener("keydown", listener, true);
     return () => view.removeEventListener("keydown", listener, true);
   }, [view]);
-  const discardWhenDraftTurns = useEffectEvent((coached: ShownCoach) => {
-    if (isDraftEmpty(coached.draftTarget) !== (coached.state.kind === "empty")) close();
+  const onDraftChange = useEffectEvent(() => {
+    const empty = isDraftEmpty(props.draftTarget);
+    if (current && empty) archive();
+    if (transient && empty !== (transient.kind === "empty")) close();
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- watches the draft store so advice ends with the draft it was written for
   useEffect(() => {
-    if (shown === null) return;
-    return useComposerDraftStore.subscribe(() => discardWhenDraftTurns(shown));
-  }, [shown]);
+    if (!current && !transient) return;
+    return useComposerDraftStore.subscribe(() => onDraftChange());
+  }, [current, transient]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stops the running agent when the chat unmounts
   useEffect(() => () => request.current?.abort(), []);
 
-  const active = shown?.draftKey === props.draftKey ? shown : null;
   const edit = (id: string, prompt: string, start: number, end: number, text: string) => {
     const composer = props.composerRef.current;
     if (
       !props.enabled ||
-      active?.state.kind !== "ready" ||
+      !current ||
+      transient ||
       !composer ||
       composer.getSendContext().answeringPendingUserInput ||
       !composer.editPrompt(prompt, start, end, text)
     )
       return false;
-    const applied = new Map(active.state.applied);
+    const applied = new Map(current.applied);
     for (const [key, offset] of applied) {
       if (offset >= end) applied.set(key, offset + text.length - (end - start));
     }
     if (!applied.delete(id)) applied.set(id, start);
-    setShown({ ...active, state: { ...active.state, applied } });
+    update(applied);
     return true;
   };
 
   return {
+    history,
     state:
-      active?.state.kind === "ready"
-        ? { ...active.state, draftTarget: active.draftTarget, edit }
-        : (active?.state ?? null),
+      transient ??
+      (current
+        ? {
+            kind: "ready" as const,
+            advice: current.advice,
+            applied: new Map(current.applied),
+            draftTarget: props.draftTarget,
+            edit,
+            at: current.at,
+          }
+        : null),
     enabled: props.enabled,
     run,
     close,
@@ -242,7 +249,7 @@ export function PromptCoachGuide({
   );
   return (
     <div
-      key={state.kind}
+      key={state.kind === "ready" ? state.at : state.kind}
       ref={revealGuide}
       data-prompt-coach={state.kind}
       aria-live="polite"

@@ -418,6 +418,7 @@ import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { useBranchAgentRunner } from "~/kw/branch-actions/useBranchAgentRunner";
 import { TimelineContexts } from "~/kw/handoff-model-pick/HandoffModelPick";
 import { ResetCreditBanner } from "~/kw/reset-credit-banner/ResetCreditBanner";
+import { PromptCoachHistoryButton } from "~/kw/prompt-coach/PromptCoachHistoryButton";
 import { PromptCoachGuide, usePromptCoach } from "~/kw/prompt-coach/PromptCoach";
 // #endregion kw:imports
 import { NoActiveThreadState } from "./NoActiveThreadState";
@@ -4083,6 +4084,7 @@ export default function ChatView(props: ChatViewProps) {
 
   // #region kw:prompt-coach
   const promptCoach = usePromptCoach({
+    threadKey: routeThreadKey,
     environmentId,
     draftTarget: composerDraftTarget,
     draftKey: composerDraftTargetKey,
@@ -4360,7 +4362,12 @@ export default function ChatView(props: ChatViewProps) {
               {/* #region kw:prompt-coach */}
               {embedded && promptCoach.state ? (
                 <div className="absolute end-3 top-3 z-30 max-h-[calc(100%-1.5rem)] w-70 max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border bg-popover p-3 text-popover-foreground shadow-lg">
+                  <PromptCoachHistoryButton history={promptCoach.history} />
                   <PromptCoachGuide state={promptCoach.state} close={promptCoach.close} />
+                </div>
+              ) : embedded && promptCoach.history.length ? (
+                <div className="absolute end-3 top-3 z-30 rounded-lg bg-popover [&>button:hover]:border-foreground/20">
+                  <PromptCoachHistoryButton history={promptCoach.history} />
                 </div>
               ) : null}
               {/* #endregion kw:prompt-coach */}

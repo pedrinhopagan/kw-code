@@ -1,5 +1,7 @@
 import { collectComposerPromptInlineTokens } from "@t3tools/client-runtime/composer-editor/mentions";
 import type { PromptCoachAdvice } from "@t3tools/contracts/git";
+import { matchInlineSkills } from "@t3tools/shared/inlineSkills";
+import { diffWordsWithSpace } from "diff";
 import { useGT } from "gt-react";
 import { ArrowRightLeftIcon, CheckIcon, PlusIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
@@ -12,6 +14,7 @@ type Suggestion = {
   text: string;
   original?: string;
   skill?: string;
+  question?: boolean;
 };
 
 const plainLine = (text: string) =>
@@ -30,6 +33,28 @@ function uniquePosition(prompt: string, text: string) {
   return index;
 }
 
+function PhraseChange({ original, text }: { original: string; text: string }) {
+  const changes = diffWordsWithSpace(original, text);
+  let position = 0;
+  return changes.map((change, index) => {
+    position += change.value.length;
+    if (change.removed)
+      return (
+        <del key={position} className="text-muted-foreground decoration-muted-foreground/70">
+          {change.value}
+        </del>
+      );
+    if (change.added)
+      return (
+        <span key={position} className="font-medium text-foreground">
+          {changes[index - 1]?.removed && " "}
+          {change.value}
+        </span>
+      );
+    return change.value;
+  });
+}
+
 export function PromptCoachActions({
   advice,
   draftTarget,
@@ -37,17 +62,21 @@ export function PromptCoachActions({
   edit,
 }: {
   advice: PromptCoachAdvice;
-  draftTarget: ComposerThreadTarget;
+  draftTarget?: ComposerThreadTarget;
   applied: ReadonlyMap<string, number>;
-  edit: (id: string, prompt: string, start: number, end: number, text: string) => boolean;
+  edit?: (id: string, prompt: string, start: number, end: number, text: string) => boolean;
 }) {
   const gt = useGT();
-  const prompt = useComposerDraftStore(
-    (store) => store.getComposerDraft(draftTarget)?.prompt ?? "",
+  const prompt = useComposerDraftStore((store) =>
+    draftTarget ? (store.getComposerDraft(draftTarget)?.prompt ?? "") : "",
   );
   const tokens = collectComposerPromptInlineTokens(prompt);
   const [notice, setNotice] = useState("");
   const groups: { label: string; items: Suggestion[] }[] = [
+    {
+      label: gt`Para você decidir`,
+      items: advice.questions.map((text) => ({ text, question: true })),
+    },
     {
       label: gt`Substituir`,
       items: advice.terms.map(({ written, better }) => ({
@@ -68,17 +97,46 @@ export function PromptCoachActions({
     },
   ];
 
-  function row({ text, original, skill }: Suggestion) {
+  function row({ text, original, skill, question }: Suggestion) {
+    if (question) {
+      return (
+        <li key={text} className="flex gap-2 px-2 py-1 text-sm leading-snug">
+          <span aria-hidden className="text-muted-foreground">
+            •
+          </span>
+          <span>{text}</span>
+        </li>
+      );
+    }
     const content = skill ? `$${skill} ${text}` : text;
     const replacement = original ? text : `\n- ${content}`;
     const id = JSON.stringify([original, content]);
     const offset = applied.get(id);
     const added = offset !== undefined;
+    const copy = (
+      <span className="min-w-0 flex-1">
+        {skill && <span className="mb-0.5 block font-medium text-primary">${skill}</span>}
+        {original ? <PhraseChange original={original} text={text} /> : text}
+      </span>
+    );
+    if (!edit) {
+      return (
+        <li key={id} className="flex items-start gap-2 px-2 py-1.5 text-sm leading-snug">
+          {copy}
+          {added && (
+            <CheckIcon
+              aria-label={gt`Aplicada`}
+              className="mt-0.5 size-3.5 shrink-0 text-primary"
+            />
+          )}
+        </li>
+      );
+    }
     const duplicate =
       !added &&
       !original &&
       (skill
-        ? tokens.some((token) => token.type === "skill" && token.value === skill)
+        ? !matchInlineSkills(prompt, [{ name: skill }]).next().done
         : prompt.includes(content));
     const from = added ? replacement : (original ?? "");
     const to = added ? (original ?? "") : replacement;
@@ -109,18 +167,7 @@ export function PromptCoachActions({
           onMouseDown={(event) => event.preventDefault()}
           onClick={activate}
         >
-          <span className="min-w-0 flex-1">
-            {original && (
-              <span className="mb-0.5 block text-xs text-muted-foreground line-through decoration-muted-foreground/70">
-                {original}
-              </span>
-            )}
-            {skill && <span className="mb-0.5 block font-medium text-primary">${skill}</span>}
-            {text}
-            {stale && (
-              <span className="mt-1 block text-xs">{gt`Trecho alterado ou repetido. Use Alt+R.`}</span>
-            )}
-          </span>
+          {copy}
           <span className="mt-0.5 shrink-0 text-muted-foreground group-hover/action:text-foreground group-focus-visible/action:text-foreground">
             {added || duplicate ? (
               <>
@@ -143,6 +190,9 @@ export function PromptCoachActions({
             )}
           </span>
         </button>
+        {stale && (
+          <span className="block px-2 pb-1 text-xs text-muted-foreground">{gt`Trecho alterado ou repetido. Use Alt+R.`}</span>
+        )}
       </li>
     );
   }

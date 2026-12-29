@@ -741,12 +741,46 @@ export const withCodexAppServerClient = Effect.fn("withCodexAppServerClient")(fu
   const pluginSkillsReady = yield* makeCodexPluginSkillsReady(client);
   const initialize = yield* client.request("initialize", buildCodexInitializeParams());
   yield* client.notify("initialized", undefined);
+  // #region kw:prompt-coach
+  const withInvocationPolicy = Effect.fn("CodexProvider.withInvocationPolicy")(function* (
+    skills: ReadonlyArray<ServerProviderSkill>,
+  ) {
+    const fileSystem = Option.getOrUndefined(yield* Effect.serviceOption(FileSystem.FileSystem));
+    const path = Option.getOrUndefined(yield* Effect.serviceOption(Path.Path));
+    if (!fileSystem || !path || !skills.length) return skills;
+    const { parse } = yield* Effect.promise(() => import("yaml"));
+    const manualPolicy = Schema.is(
+      Schema.Struct({
+        policy: Schema.Struct({ allow_implicit_invocation: Schema.Literal(false) }),
+      }),
+    );
+    return yield* Effect.forEach(
+      skills,
+      (skill) => {
+        if (!skill.enabled || !path.isAbsolute(skill.path)) return Effect.succeed(skill);
+        return fileSystem
+          .readFileString(path.join(path.dirname(skill.path), "agents", "openai.yaml"))
+          .pipe(
+            Effect.flatMap((yaml) =>
+              Effect.try({ try: () => manualPolicy(parse(yaml)), catch: () => false }),
+            ),
+            Effect.map((manual) => (manual ? { ...skill, userInvocationOnly: true } : skill)),
+            Effect.orElseSucceed(() => skill),
+          );
+      },
+      { concurrency: 8 },
+    );
+  });
+  // #endregion kw:prompt-coach
   const listSkills = (cwd: string, forceReload = false) =>
     pluginSkillsReady.pipe(
       Effect.andThen(
         client.request("skills/list", { cwds: [cwd], ...(forceReload ? { forceReload } : {}) }),
       ),
       Effect.map((response) => parseCodexSkillsListResponse(response, cwd)),
+      // #region kw:prompt-coach
+      Effect.flatMap(withInvocationPolicy),
+      // #endregion kw:prompt-coach
     );
   return { client, initialize, pid: child.pid, listSkills };
 });

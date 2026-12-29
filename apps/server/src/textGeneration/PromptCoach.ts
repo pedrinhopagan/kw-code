@@ -25,7 +25,9 @@ const buildPromptCoachPrompt = (
     instructions,
     section(
       "skills",
-      input.skills.map((skill) => `${skill.name}: ${skill.description}`).join("\n"),
+      input.skills
+        .map((skill) => `${skill.manual ? "[manual] " : ""}${skill.name}: ${skill.description}`)
+        .join("\n"),
     ),
     ...(input.projectTitle ? [section("projeto", input.projectTitle)] : []),
     ...(input.threadTitle ? [section("thread", input.threadTitle)] : []),
@@ -72,26 +74,36 @@ export const coachPrompt = Effect.fn("PromptCoach.coach")(function* (
     prompt: buildPromptCoachPrompt(input, settings.promptCoachInstructions ?? undefined),
     modelSelection,
   });
-  const known = new Set(input.skills.map((skill) => skill.name));
-  const tips = [...new Set(advice.tips.map((tip) => tip.trim()).filter(Boolean))].slice(
-    0,
-    PROMPT_COACH_LIMIT,
-  );
+  const known = new Map(input.skills.map((skill) => [skill.name, skill.manual === true]));
+  known.delete("agent-browser");
+  const lines = (items: ReadonlyArray<string>) =>
+    [...new Set(items.map((item) => item.trim()).filter(Boolean))].slice(0, PROMPT_COACH_LIMIT);
+  const questions = lines(advice.questions);
+  const tips = lines(advice.tips).filter((tip) => !questions.includes(tip));
   const terms = advice.terms
+    .map(({ written, better }) => ({ written: written.trim(), better: better.trim() }))
     .filter(
       ({ written, better }) =>
-        written.trim() && better.trim() && written !== better && input.prompt.includes(written),
+        written &&
+        better &&
+        written !== better &&
+        input.prompt.includes(written) &&
+        input.prompt.indexOf(written) === input.prompt.lastIndexOf(written),
     )
     .filter((term, index, all) => all.findIndex((item) => item.written === term.written) === index)
     .slice(0, PROMPT_COACH_LIMIT);
   const skills = advice.skills
     .map((skill) => ({ ...skill, name: skill.name.replace(/^[$/]/, "") }))
-    .filter((skill) => known.delete(skill.name))
+    .filter((skill) => skill.reason.trim() && known.has(skill.name))
+    .filter((skill, index, all) => all.findIndex((item) => item.name === skill.name) === index)
+    .sort((a, b) => Number(known.get(b.name)) - Number(known.get(a.name)))
     .slice(0, PROMPT_COACH_LIMIT);
-  while (tips.length + terms.length + skills.length > PROMPT_COACH_TOTAL_LIMIT) {
-    const longest = [tips, terms, skills].reduce((a, b) => (a.length >= b.length ? a : b));
+  while (questions.length + tips.length + terms.length + skills.length > PROMPT_COACH_TOTAL_LIMIT) {
+    const longest = [skills, terms, tips, questions].reduce((a, b) =>
+      a.length >= b.length ? a : b,
+    );
     longest.pop();
   }
-  return { goal: advice.goal, tips, skills, terms } satisfies PromptCoachAdvice;
+  return { goal: advice.goal, questions, tips, skills, terms } satisfies PromptCoachAdvice;
 });
 // #endregion kw:prompt-coach

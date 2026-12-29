@@ -447,12 +447,19 @@ export const PromptCoachInput = Schema.Struct({
   projectTitle: Schema.NullOr(Schema.String),
   threadTitle: Schema.NullOr(Schema.String),
   messages: Schema.Array(Schema.Struct({ role: Schema.String, text: Schema.String })),
-  skills: Schema.Array(Schema.Struct({ name: Schema.String, description: Schema.String })),
+  skills: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      description: Schema.String,
+      manual: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
 });
 export type PromptCoachInput = typeof PromptCoachInput.Type;
 
 export const PromptCoachAdvice = Schema.Struct({
   goal: Schema.String,
+  questions: Schema.Array(Schema.String),
   tips: Schema.Array(Schema.String),
   skills: Schema.Array(Schema.Struct({ name: Schema.String, reason: Schema.String })),
   terms: Schema.Array(Schema.Struct({ written: Schema.String, better: Schema.String })),

@@ -1,5 +1,6 @@
 import type { PromptCoachInput } from "@t3tools/contracts/git";
 import type { ServerProviderSkill } from "@t3tools/contracts/server";
+import { matchInlineSkills } from "@t3tools/shared/inlineSkills";
 
 import type { ChatMessage } from "~/types";
 
@@ -23,16 +24,20 @@ export function isPromptCoachShortcut(event: KeyboardEvent): boolean {
 
 export function promptCoachSkills(
   skills: ReadonlyArray<ServerProviderSkill>,
+  prompt: string,
 ): PromptCoachInput["skills"] {
-  const byName = new Map(
-    skills
-      .filter((skill) => skill.enabled && skill.userInvocable !== false)
-      .map((skill) => [
-        skill.name,
-        clip(skill.description ?? skill.shortDescription ?? "", MAX_DESCRIPTION_CHARS),
-      ]),
-  );
-  return [...byName].map(([name, description]) => ({ name, description }));
+  const excluded = new Set(["agent-browser"]);
+  for (const { skill } of matchInlineSkills(prompt, skills)) excluded.add(skill.name);
+  const byName = new Map<string, PromptCoachInput["skills"][number]>();
+  for (const skill of skills) {
+    if (!skill.enabled || skill.userInvocable === false || excluded.has(skill.name)) continue;
+    byName.set(skill.name, {
+      name: skill.name,
+      description: clip(skill.description ?? skill.shortDescription ?? "", MAX_DESCRIPTION_CHARS),
+      manual: skill.userInvocationOnly === true,
+    });
+  }
+  return [...byName.values()].sort((a, b) => Number(b.manual) - Number(a.manual));
 }
 
 export function promptCoachMessages(

@@ -29,6 +29,7 @@ import { getTextGenerationModelOptionsByInstance } from "~/modelSelection";
 import { providerInstanceEntriesFor } from "~/providerInstances";
 import { serverEnvironment } from "~/state/server";
 
+import { PromptCoachHistoryButton } from "./PromptCoachHistoryButton";
 import { PromptCoachGuide, type PromptCoachController } from "./PromptCoach";
 
 export function ThreadDetailsPromptCoach({
@@ -79,12 +80,9 @@ export function ThreadDetailsPromptCoach({
         >
           <Kbd>Alt+R</Kbd>
         </button>
-        <Button
-          variant="ghost-muted"
-          size="xs"
-          className="ms-auto"
-          onClick={() => setDraft(instructions)}
-        >
+        <span className="ms-auto" />
+        <PromptCoachHistoryButton history={coach.history} />
+        <Button variant="ghost-muted" size="xs" onClick={() => setDraft(instructions)}>
           <FilePenLineIcon className="size-3.5" />
           {gt`Instruções`}
         </Button>
