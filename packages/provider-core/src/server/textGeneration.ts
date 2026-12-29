@@ -2,7 +2,7 @@ import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { TextGenerationError } from "@t3tools/contracts/git";
 // #region kw:prompt-coach
-import type { PromptCoachReading } from "@t3tools/contracts/git";
+import type { PromptCoachAdvice, PromptCoachReading } from "@t3tools/contracts/git";
 // #endregion kw:prompt-coach
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { PullRequestReviewGuide } from "@t3tools/contracts/pullRequestReviewGuide";
@@ -126,6 +126,7 @@ export interface TranscriptionPostProcessingResult {
 
 // #region kw:prompt-coach
 export interface PromptCoachGenerationInput {
+  onCoachUsage?: (usage: Omit<NonNullable<PromptCoachAdvice["usage"]>, "model">) => void;
   instructions: string;
   attachments?: ReadonlyArray<ChatAttachment> | undefined;
   cwd: string;

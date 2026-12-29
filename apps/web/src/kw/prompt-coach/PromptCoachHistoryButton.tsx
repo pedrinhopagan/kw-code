@@ -42,6 +42,11 @@ export function PromptCoachHistoryButton({ history }: { history: ReadonlyArray<S
                 <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none" />
               </CollapsibleTrigger>
               <CollapsiblePanel>
+                {advice.usage && (
+                  <p className="px-2 pt-1 text-xs text-muted-foreground tabular-nums">
+                    {gt`${advice.usage.model} · ${advice.usage.input} tokens de entrada (${advice.usage.cached} em cache) · ${advice.usage.output} de saída`}
+                  </p>
+                )}
                 <PromptCoachActions advice={advice} applied={new Map(applied)} />
               </CollapsiblePanel>
             </Collapsible>

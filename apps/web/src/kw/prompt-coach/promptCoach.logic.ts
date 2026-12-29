@@ -49,7 +49,7 @@ export function promptCoachSkills(
       if (names.has(word)) score += 3;
       else if (details.has(word)) score++;
     }
-    if (!score) continue;
+    if (score < 2) continue;
     byName.set(skill.name, {
       score,
       name: skill.name,
@@ -58,7 +58,7 @@ export function promptCoachSkills(
   }
   return [...byName.values()]
     .sort((a, b) => b.score - a.score)
-    .slice(0, 4)
+    .slice(0, 2)
     .map(({ name, description }) => ({ name, description, manual: true }));
 }
 

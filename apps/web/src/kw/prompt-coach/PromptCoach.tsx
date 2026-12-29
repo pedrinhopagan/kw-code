@@ -338,7 +338,7 @@ export function PromptCoachGuide({
     >
       {clear ? (
         <div className="flex items-center justify-between gap-2 ps-2 text-muted-foreground">
-          {gt`Pedido claro.`}
+          {gt`O prompt está bem direcionado.`}
           {dismiss}
         </div>
       ) : state.kind === "ready" ? (

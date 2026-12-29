@@ -229,7 +229,7 @@ export function PromptCoachActions({
           aria-label={active ? gt`Desfazer ${text}` : gt`Escolher ${text}`}
           className={cn(
             THREAD_DETAILS_PANEL_ROW_CLASS,
-            "group/option flex h-auto min-h-8 items-start gap-2 border px-2 py-1.5 text-start font-normal leading-snug whitespace-normal outline-none enabled:hover:border-primary/60 enabled:hover:text-foreground focus-visible:border-ring disabled:opacity-55",
+            "group/option flex h-auto min-h-8 w-full items-start gap-2 rounded-lg border border-foreground/15 bg-foreground/[0.025] px-2 py-1.5 text-start font-normal leading-snug whitespace-normal outline-none enabled:hover:border-primary/60 enabled:hover:text-foreground focus-visible:border-ring disabled:opacity-55",
             active && "border-primary/35 bg-primary/5 text-foreground",
           )}
           onMouseDown={(event) => event.preventDefault()}
@@ -252,14 +252,16 @@ export function PromptCoachActions({
   }
 
   if (!choice && groups.every((group) => group.items.length === 0)) {
-    return <p className="p-2 text-xs text-muted-foreground">{gt`O pedido já está claro.`}</p>;
+    return (
+      <p className="p-2 text-xs text-muted-foreground">{gt`O prompt está bem direcionado.`}</p>
+    );
   }
   return (
     <div className="flex flex-col gap-3 pt-2">
       {choice && (
         <section>
-          <p className="mb-1 px-2 text-xs text-muted-foreground">
-            {choice.target ? gt`No lugar de “${choice.target}”` : gt`Acrescentar ao pedido`}
+          <p className="mb-1.5 px-2 text-xs text-muted-foreground">
+            {choice.target ? gt`Substituir “${choice.target}”` : gt`Acrescentar ao pedido`}
           </p>
           <ul className="flex flex-col gap-1">{choice.options.map(option)}</ul>
           {edit && stale && (

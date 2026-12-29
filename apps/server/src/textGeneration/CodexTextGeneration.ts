@@ -54,6 +54,21 @@ const CODEX_NO_PLUGIN_ARGS = [
   "--config",
   "features.apps=false",
 ] as const;
+// #region kw:prompt-coach
+const decodeCoachTurn = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      type: Schema.Literal("turn.completed"),
+      usage: Schema.Struct({
+        input_tokens: Schema.Number,
+        cached_input_tokens: Schema.Number,
+        output_tokens: Schema.Number,
+      }),
+    }),
+  ),
+);
+// #endregion kw:prompt-coach
+
 const CodexMcpServers = Schema.fromJsonString(
   Schema.Array(Schema.Struct({ name: Schema.String, enabled: Schema.Boolean })),
 );
@@ -272,6 +287,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
     cwd,
     // #region kw:prompt-coach
     coachInstructions,
+    onCoachUsage,
     // #endregion kw:prompt-coach
     prompt,
     outputSchema: outputSchemaJson,
@@ -464,6 +480,9 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
         binary,
         [
           "exec",
+          // #region kw:prompt-coach
+          ...(onCoachUsage ? ["--json"] : []),
+          // #endregion kw:prompt-coach
           // Before launch args: a later table would replace servers their -c flags define.
           ...(mcpServersOff ? ["--config", mcpServersOff] : []),
           ...execLaunchArgs,
@@ -560,6 +579,21 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
               : `Codex CLI command failed with code ${exitCode}.`,
         });
       }
+      // #region kw:prompt-coach
+      if (onCoachUsage) {
+        for (const line of stdout.trim().split("\n").reverse()) {
+          const turn = decodeCoachTurn(line);
+          if (Option.isNone(turn)) continue;
+          const { usage } = turn.value;
+          onCoachUsage({
+            input: usage.input_tokens,
+            cached: usage.cached_input_tokens,
+            output: usage.output_tokens,
+          });
+          break;
+        }
+      }
+      // #endregion kw:prompt-coach
     });
 
     const cleanup = Effect.all([removeTempFileDir(schemaPath), removeTempFileDir(outputPath)], {

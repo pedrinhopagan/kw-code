@@ -476,6 +476,14 @@ export const PromptCoachReading = Schema.Struct({
 export type PromptCoachReading = typeof PromptCoachReading.Type;
 
 export const PromptCoachAdvice = Schema.Struct({
+  usage: Schema.optionalKey(
+    Schema.Struct({
+      model: Schema.String,
+      input: Schema.Number,
+      cached: Schema.Number,
+      output: Schema.Number,
+    }),
+  ),
   goal: Schema.String,
   choice: Schema.optionalKey(CoachChoice),
   questions: Schema.Array(Schema.String),

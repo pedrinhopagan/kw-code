@@ -92,10 +92,26 @@ const NO_SESSION_PERSISTENCE_REJECTED = `error: unknown option '${NO_SESSION_PER
 const IMAGES_UNSUPPORTED =
   /image[^\n]*(?:not support|unsupported)|(?:not support|unsupported)[^\n]*image/i;
 
+// #region kw:prompt-coach
+const decodeCoachUsage = Schema.decodeUnknownOption(
+  Schema.Struct({
+    input_tokens: Schema.Number,
+    cache_read_input_tokens: Schema.optionalKey(Schema.Number),
+    cache_creation_input_tokens: Schema.optionalKey(Schema.Number),
+    output_tokens: Schema.Number,
+  }),
+);
+// #endregion kw:prompt-coach
 const ClaudeOutputEnvelope = Schema.Struct({
+  // #region kw:prompt-coach
+  usage: Schema.optionalKey(Schema.Unknown),
+  // #endregion kw:prompt-coach
   structured_output: Schema.Unknown,
 });
 const ClaudeOutputMessage = Schema.Struct({
+  // #region kw:prompt-coach
+  usage: Schema.optionalKey(Schema.Unknown),
+  // #endregion kw:prompt-coach
   type: Schema.String,
   structured_output: Schema.optionalKey(Schema.Unknown),
 });
@@ -219,6 +235,7 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
     cwd,
     // #region kw:prompt-coach
     coachInstructions,
+    onCoachUsage,
     // #endregion kw:prompt-coach
     prompt,
     outputSchema: outputSchemaJson,
@@ -516,6 +533,19 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
       ? output
       : output.findLast((message) => message.type === "result");
 
+    // #region kw:prompt-coach
+    if (onCoachUsage) {
+      const usage = decodeCoachUsage(envelope?.usage);
+      if (Option.isSome(usage)) {
+        const cached = usage.value.cache_read_input_tokens ?? 0;
+        onCoachUsage({
+          input: usage.value.input_tokens + cached + (usage.value.cache_creation_input_tokens ?? 0),
+          cached,
+          output: usage.value.output_tokens,
+        });
+      }
+    }
+    // #endregion kw:prompt-coach
     const decodeOutput = Schema.decodeEffect(outputSchemaJson);
     return yield* decodeOutput(envelope?.structured_output).pipe(
       Effect.catchTags({

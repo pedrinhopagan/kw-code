@@ -163,7 +163,11 @@ export const coachPrompt = Effect.fn("PromptCoach.coach")(function* (
   yield* fs
     .makeDirectory(workingDirectory, { recursive: true })
     .pipe(Effect.mapError(() => coachError("Não consegui preparar o ambiente do instrutor.")));
+  let usage: PromptCoachAdvice["usage"];
   const advice = yield* generate({
+    onCoachUsage: (counts) => {
+      usage = { model: modelSelection.model, ...counts };
+    },
     cwd: workingDirectory,
     instructions: settings.promptCoachInstructions ?? DEFAULT_PROMPT_COACH_INSTRUCTIONS,
     attachments: input.attachments,
@@ -203,6 +207,7 @@ export const coachPrompt = Effect.fn("PromptCoach.coach")(function* (
       ? [{ name, reason }]
       : [];
   return {
+    ...(usage ? { usage } : {}),
     goal: choice ? question : "",
     ...(choice ? { choice } : {}),
     questions: question && !choice ? [question] : [],

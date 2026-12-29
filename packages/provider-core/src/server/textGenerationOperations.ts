@@ -37,6 +37,7 @@ export interface Request<S extends Schema.Top> {
   readonly prompt: string;
   // #region kw:prompt-coach
   readonly coachInstructions?: string;
+  readonly onCoachUsage?: import("./textGeneration.ts").PromptCoachGenerationInput["onCoachUsage"];
   // #endregion kw:prompt-coach
   readonly outputSchema: S;
   readonly modelSelection: ModelSelection;
