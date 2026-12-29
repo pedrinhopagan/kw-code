@@ -141,7 +141,7 @@ export function ThreadDetailsPromptCoach({
           <DialogHeader>
             <DialogTitle>{gt`Instruções do instrutor`}</DialogTitle>
             <DialogDescription>
-              {gt`O Alt+R corrige a escrita automaticamente. As outras sugestões só entram no pedido com um clique. Estas instruções valem para todas as conversas deste ambiente.`}
+              {gt`O Alt+R corrige a escrita. Se houver duas interpretações, clique para escolher uma. Outro clique troca ou desfaz a escolha. Estas instruções valem para todo o ambiente.`}
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>

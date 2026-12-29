@@ -11,7 +11,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { TextGenerationError } from "@t3tools/contracts/git";
 // #region kw:prompt-coach
-import { PromptCoachAdvice } from "@t3tools/contracts/git";
+import { PromptCoachReading } from "@t3tools/contracts/git";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
 // #endregion kw:prompt-coach
 import type { ClaudeSettings } from "@t3tools/contracts/settings";
@@ -217,6 +217,9 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
   const runClaudeJson = Effect.fn("runClaudeJson")(function* <S extends Schema.Top>({
     operation,
     cwd,
+    // #region kw:prompt-coach
+    coachInstructions,
+    // #endregion kw:prompt-coach
     prompt,
     outputSchema: outputSchemaJson,
     modelSelection,
@@ -376,7 +379,10 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
                 CLAUDE_INVESTIGATION_DENIED,
               ]
             : ["--tools", ""]),
-          ...(investigate ? ["--setting-sources", ""] : []),
+          // #region kw:prompt-coach
+          ...(coachInstructions ? ["--system-prompt", coachInstructions] : []),
+          ...(investigate || coachInstructions ? ["--setting-sources", ""] : []),
+          // #endregion kw:prompt-coach
           "--disable-slash-commands",
           ...(noSessionPersistence ? [NO_SESSION_PERSISTENCE] : []),
           // managed-mcp.json already isolates servers and makes Claude reject this flag.
@@ -387,7 +393,16 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
         { env: claudeEnvironment },
       );
       const command = ChildProcess.make(spawnCommand.command, spawnCommand.args, {
-        env: claudeEnvironment,
+        // #region kw:prompt-coach
+        env: coachInstructions
+          ? {
+              ...claudeEnvironment,
+              CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+              CLAUDE_CODE_DISABLE_ATTACHMENTS: "1",
+              CLAUDE_CODE_DISABLE_TERMINAL_TITLE: "1",
+            }
+          : claudeEnvironment,
+        // #endregion kw:prompt-coach
         cwd: workingDirectory,
         shell: spawnCommand.shell,
         stdin: {
@@ -522,7 +537,8 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
       runClaudeJson({
         ...input,
         operation: "generatePromptCoachAdvice",
-        outputSchema: PromptCoachAdvice,
+        outputSchema: PromptCoachReading,
+        coachInstructions: input.instructions,
       }),
     );
   const textGeneration = TextGenerationOperations.fromRunner(

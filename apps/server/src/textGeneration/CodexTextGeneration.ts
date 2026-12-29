@@ -10,7 +10,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { TextGenerationError } from "@t3tools/contracts/git";
 // #region kw:prompt-coach
-import { PromptCoachAdvice } from "@t3tools/contracts/git";
+import { PromptCoachReading } from "@t3tools/contracts/git";
 import { getProviderOptionCurrentValue } from "@t3tools/shared/model";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
 // #endregion kw:prompt-coach
@@ -270,6 +270,9 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
   const runCodexJson = Effect.fn("runCodexJson")(function* <S extends Schema.Top>({
     operation,
     cwd,
+    // #region kw:prompt-coach
+    coachInstructions,
+    // #endregion kw:prompt-coach
     prompt,
     outputSchema: outputSchemaJson,
     modelSelection,
@@ -375,6 +378,65 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
             }
           : {}),
       };
+      // #region kw:prompt-coach
+      const coachArgs: string[] = [];
+      const mounts: string[] = [];
+      if (coachInstructions) {
+        const instructions = yield* Effect.acquireRelease(
+          writeTempFile(operation, "coach", coachInstructions),
+          removeTempFileDir,
+        );
+        const userHome = yield* HostProcess.HomeDirectory;
+        const codexHome = env.CODEX_HOME || path.join(userHome, ".codex");
+        const isolationError = (cause: unknown) =>
+          new TextGenerationError({
+            operation,
+            detail: "Não consegui separar as instruções pessoais do instrutor.",
+            cause,
+          });
+        const isolated = yield* fileSystem
+          .makeTempDirectoryScoped({ prefix: "t3code-coach-" })
+          .pipe(Effect.mapError(isolationError));
+        Object.assign(env, { HOME: isolated, CODEX_HOME: codexHome });
+        for (const name of ["AGENTS.md", "AGENTS.override.md"]) {
+          const file = path.join(codexHome, name);
+          if (!(yield* fileSystem.exists(file).pipe(Effect.mapError(isolationError)))) continue;
+          const real = yield* fileSystem.realPath(file).pipe(Effect.mapError(isolationError));
+          const empty = yield* fileSystem
+            .makeTempFileScoped()
+            .pipe(Effect.mapError(isolationError));
+          mounts.push("--ro-bind", empty, real);
+        }
+        coachArgs.push(
+          "--ignore-user-config",
+          "--ignore-rules",
+          "--config",
+          `model_instructions_file=${yield* encodeJsonForOperation(operation, instructions)}`,
+          "--config",
+          "project_doc_max_bytes=0",
+          "--config",
+          "include_environment_context=false",
+          "--config",
+          "include_permissions_instructions=false",
+          "--config",
+          "features.skip_host_skill_discovery=true",
+          "--config",
+          "skills.bundled.enabled=false",
+          "--config",
+          "features.memories=false",
+          "--config",
+          "features.multi_agent_v2=false",
+          "--config",
+          "agents.enabled=false",
+          "--config",
+          "features.view_image=false",
+          "--config",
+          "features.shell_tool=false",
+          "--config",
+          'web_search="disabled"',
+        );
+      }
+      // #endregion kw:prompt-coach
       const enabledMcpServers = yield* listEnabledMcpServers({
         operation,
         binary,
@@ -411,9 +473,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
           // After launch args, so a launch arg's enabled=true cannot turn a server back on.
           ...codexMcpServerOffFlags(enabledMcpServers),
           // #region kw:prompt-coach
-          ...(operation === "generatePromptCoachAdvice"
-            ? ["--config", "features.shell_tool=false", "--config", 'web_search="disabled"']
-            : []),
+          ...coachArgs,
           // #endregion kw:prompt-coach
           "--ephemeral",
           ...codexThreadSourceArgs(snapshot, operation),
@@ -440,7 +500,24 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
         ],
         { env: effectiveEnvironment },
       );
-      const command = ChildProcess.make(spawnCommand.command, spawnCommand.args, {
+      // #region kw:prompt-coach
+      const launch = mounts.length
+        ? {
+            command: "bwrap",
+            args: [
+              "--die-with-parent",
+              "--bind",
+              "/",
+              "/",
+              ...mounts,
+              "--",
+              spawnCommand.command,
+              ...spawnCommand.args,
+            ],
+          }
+        : spawnCommand;
+      const command = ChildProcess.make(launch.command, launch.args, {
+        // #endregion kw:prompt-coach
         env,
         cwd,
         shell: spawnCommand.shell,
@@ -535,7 +612,8 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
     runCodexJson({
       ...input,
       operation: "generatePromptCoachAdvice",
-      outputSchema: PromptCoachAdvice,
+      outputSchema: PromptCoachReading,
+      coachInstructions: input.instructions,
     });
   return {
     ...TextGenerationOperations.fromRunner("CodexTextGeneration", runCodexJson, {

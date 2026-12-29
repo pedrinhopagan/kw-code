@@ -464,12 +464,24 @@ export const PromptCoachInput = Schema.Struct({
 });
 export type PromptCoachInput = typeof PromptCoachInput.Type;
 
+const CoachSkill = Schema.Struct({ name: Schema.String, reason: Schema.String });
+const CoachTerms = Schema.Array(Schema.Struct({ written: Schema.String, better: Schema.String }));
+const CoachChoice = Schema.Struct({ target: Schema.String, options: Schema.Array(Schema.String) });
+export const PromptCoachReading = Schema.Struct({
+  question: Schema.String,
+  ...CoachChoice.fields,
+  skill: Schema.NullOr(CoachSkill),
+  terms: CoachTerms,
+});
+export type PromptCoachReading = typeof PromptCoachReading.Type;
+
 export const PromptCoachAdvice = Schema.Struct({
   goal: Schema.String,
+  choice: Schema.optionalKey(CoachChoice),
   questions: Schema.Array(Schema.String),
   tips: Schema.Array(Schema.String),
-  skills: Schema.Array(Schema.Struct({ name: Schema.String, reason: Schema.String })),
-  terms: Schema.Array(Schema.Struct({ written: Schema.String, better: Schema.String })),
+  skills: Schema.Array(CoachSkill),
+  terms: CoachTerms,
 });
 export type PromptCoachAdvice = typeof PromptCoachAdvice.Type;
 // #endregion kw:prompt-coach

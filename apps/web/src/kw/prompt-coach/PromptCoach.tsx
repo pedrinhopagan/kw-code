@@ -181,7 +181,17 @@ export function usePromptCoach(props: {
           applied = corrections.applied;
         }
       }
-      record(result.value, applied);
+      const { choice } = result.value;
+      if (choice?.target && corrections && applied.size) {
+        const from = prompt.indexOf(choice.target);
+        const target = corrections.text.slice(
+          corrections.mapOffset(from),
+          corrections.mapOffset(from + choice.target.length),
+        );
+        record({ ...result.value, choice: { ...choice, target } }, applied);
+      } else {
+        record(result.value, applied);
+      }
       show(null);
       return;
     }
@@ -226,7 +236,14 @@ export function usePromptCoach(props: {
     if (!current && !transient) return;
     return useComposerDraftStore.subscribe(() => onDraftChange());
   }, [current, transient]);
-  const edit = (id: string, prompt: string, start: number, end: number, text: string) => {
+  const edit = (
+    id: string,
+    prompt: string,
+    start: number,
+    end: number,
+    text: string,
+    previous?: string,
+  ) => {
     const composer = props.composerRef.current;
     if (
       !props.enabled ||
@@ -238,6 +255,7 @@ export function usePromptCoach(props: {
     )
       return false;
     const applied = new Map(current.applied);
+    if (previous && previous !== id) applied.delete(previous);
     for (const [key, offset] of applied) {
       if (offset >= end) applied.set(key, offset + text.length - (end - start));
     }
@@ -304,6 +322,12 @@ export function PromptCoachGuide({
       <XIcon />
     </Button>
   );
+  const clear =
+    state.kind === "ready" &&
+    !state.advice.choice &&
+    !state.advice.questions.length &&
+    !state.advice.skills.length &&
+    !state.advice.tips.length;
   return (
     <div
       key={state.kind === "ready" ? state.at : state.kind}
@@ -312,7 +336,12 @@ export function PromptCoachGuide({
       aria-live="polite"
       className="mt-1 border-t border-foreground/10 pt-2 text-sm leading-relaxed wrap-anywhere"
     >
-      {state.kind === "ready" ? (
+      {clear ? (
+        <div className="flex items-center justify-between gap-2 ps-2 text-muted-foreground">
+          {gt`Pedido claro.`}
+          {dismiss}
+        </div>
+      ) : state.kind === "ready" ? (
         <Collapsible defaultOpen>
           <div className="flex items-center gap-1 [&>button:hover]:border-foreground/20">
             <CollapsibleTrigger className="group flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-transparent px-2 py-1 text-start text-sm leading-snug font-medium outline-none hover:bg-foreground/5 focus-visible:border-ring active:bg-foreground/10">

@@ -6,9 +6,10 @@ import { matchInlineSkills } from "@t3tools/shared/inlineSkills";
 
 import type { ChatMessage } from "~/types";
 
-const MAX_MESSAGES = 6;
-const MAX_MESSAGE_CHARS = 1_500;
-const MAX_DESCRIPTION_CHARS = 280;
+const MAX_MESSAGES = 4;
+const MAX_MESSAGE_CHARS = 600;
+const MAX_DESCRIPTION_CHARS = 100;
+const keywords = (value: string) => new Set(value.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu));
 
 const clip = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max).trimEnd()}…` : text;
@@ -30,16 +31,35 @@ export function promptCoachSkills(
 ): PromptCoachInput["skills"] {
   const excluded = new Set(["agent-browser"]);
   for (const { skill } of matchInlineSkills(prompt, skills)) excluded.add(skill.name);
-  const byName = new Map<string, PromptCoachInput["skills"][number]>();
+  const words = keywords(prompt);
+  const byName = new Map<string, { name: string; description: string; score: number }>();
   for (const skill of skills) {
-    if (!skill.enabled || skill.userInvocable === false || excluded.has(skill.name)) continue;
+    if (
+      !skill.enabled ||
+      skill.userInvocable === false ||
+      excluded.has(skill.name) ||
+      !skill.userInvocationOnly
+    )
+      continue;
+    const description = skill.shortDescription || skill.description || "";
+    const names = keywords(skill.name);
+    const details = keywords(description);
+    let score = 0;
+    for (const word of words) {
+      if (names.has(word)) score += 3;
+      else if (details.has(word)) score++;
+    }
+    if (!score) continue;
     byName.set(skill.name, {
+      score,
       name: skill.name,
-      description: clip(skill.description ?? skill.shortDescription ?? "", MAX_DESCRIPTION_CHARS),
-      manual: skill.userInvocationOnly === true,
+      description: clip(description, MAX_DESCRIPTION_CHARS),
     });
   }
-  return [...byName.values()].sort((a, b) => Number(b.manual) - Number(a.manual));
+  return [...byName.values()]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 4)
+    .map(({ name, description }) => ({ name, description, manual: true }));
 }
 
 export function promptCoachMessages(
@@ -59,6 +79,17 @@ function uniquePosition(prompt: string, text: string) {
   if (word.test(text[0]!) && word.test(prompt[index - 1] ?? "")) return -1;
   if (word.test(text.at(-1)!) && word.test(prompt[end] ?? "")) return -1;
   return index;
+}
+
+export function choicePosition(prompt: string, target: string) {
+  if (!target) return prompt.length;
+  const start = uniquePosition(prompt, target);
+  if (start < 0) return -1;
+  const ranges = [
+    ...collectComposerPromptInlineTokens(prompt),
+    ...markdownLinkExclusionRanges(prompt),
+  ];
+  return ranges.some((r) => r.start < start + target.length && r.end > start) ? -1 : start;
 }
 
 export function promptCorrections(prompt: string, terms: PromptCoachAdvice["terms"]) {
