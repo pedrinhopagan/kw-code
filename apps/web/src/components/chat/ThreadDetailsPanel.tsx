@@ -193,7 +193,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
       anchor={props.anchor}
       handle={props.handle}
       // #region kw:prompt-coach
-      preserveComposerFocus={props.promptCoach.state !== null}
+      preserveComposerFocus={visible.promptCoach && props.promptCoach.state !== null}
       // #endregion kw:prompt-coach
       contentKey={`${order.join()}:${THREAD_DETAILS_ITEMS.filter((item) => visible[item.id])
         .map((item) => item.id)
@@ -347,6 +347,18 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               />
             ) : null,
           // #region kw:thread-details-layout
+          threadGoal:
+            props.isServerThread &&
+            !props.draftId &&
+            (visible.objective || visible.threadStatus || visible.requests || visible.lastReply) ? (
+              <ThreadDetailsGoal threadRef={activeThreadRef} density={density} visible={visible} />
+            ) : null,
+          projectPin: visible.projectPin ? (
+            <ThreadDetailsDockSwitch
+              environmentId={props.environmentId}
+              projectId={props.projectId}
+            />
+          ) : null,
           relationships: null,
           // #endregion kw:thread-details-layout
           tasks:
@@ -373,32 +385,18 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             <ThreadDetailsMachineLoad environmentId={props.environmentId} />
           ) : null,
           // #region kw:prompt-coach
-          promptCoach:
-            visible.promptCoach || props.promptCoach.state ? (
-              <ThreadDetailsPromptCoach
-                coach={props.promptCoach}
-                environmentId={props.environmentId}
-                key={props.environmentId}
-              />
-            ) : null,
+          promptCoach: visible.promptCoach ? (
+            <ThreadDetailsPromptCoach
+              coach={props.promptCoach}
+              environmentId={props.environmentId}
+              key={props.environmentId}
+            />
+          ) : null,
           // #endregion kw:prompt-coach
         };
         return (
           <>
             <div className="group/details-items">
-              {/* #region kw:thread-goal */}
-              <ThreadDetailsGoal
-                threadRef={activeThreadRef}
-                isServerThread={props.isServerThread && !props.draftId}
-                density={density}
-              />
-              {/* #endregion kw:thread-goal */}
-              {/* #region kw:sidebar-icon-dock */}
-              <ThreadDetailsDockSwitch
-                environmentId={props.environmentId}
-                projectId={props.projectId}
-              />
-              {/* #endregion kw:sidebar-icon-dock */}
               <ThreadDetailsBlocks order={order} blocks={blocks} />
 
               {/* Shown only when no section above has content, so an emptied card can be refilled.

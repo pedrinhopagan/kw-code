@@ -29,7 +29,7 @@ export function ThreadDetailsDockSwitch(props: {
   const key = scratch ? SCRATCH_DOCK_ENTRY : `${props.environmentId}:${props.projectId}`;
   const pinned = dock.has(key);
   return (
-    <div className="border-b border-foreground/12 px-2 py-1.5">
+    <div className="px-2 py-1.5">
       <label className={cn(THREAD_DETAILS_PANEL_ROW_CLASS, "flex cursor-pointer items-center")}>
         <PinIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
         <span className={cn("min-w-0 flex-1 truncate", THREAD_DETAILS_PANEL_LABEL_CLASS)}>

@@ -49,6 +49,7 @@ import {
   type ThreadPullRequestChipSource,
   type ThreadPullRequestDisplayState,
 } from "./threadDetailsGoal.logic";
+import type { ThreadDetailsVisibility } from "~/components/chat/threadDetailsItems";
 import { ThreadDetailsSection } from "~/components/chat/ThreadDetailsSection";
 
 const MAX_COLLAPSED_PR_CHIPS = 2;
@@ -504,22 +505,27 @@ const DEFAULT_EXPANDED = {
 
 export function ThreadDetailsGoal({
   threadRef,
-  isServerThread,
+  visible,
   density,
 }: {
   readonly threadRef: ScopedThreadRef;
-  readonly isServerThread: boolean;
+  readonly visible: ThreadDetailsVisibility;
   readonly density: "full" | "compact" | "essential";
 }) {
   const gt = useGT();
   const m = useMessages();
-  const activeRef = isServerThread ? threadRef : null;
-  const thread = useQuietThreadShell(activeRef);
-  const visibleTurnItems = useTimelineVisibleTurnItems(activeRef);
-  const history = useThreadHistory(activeRef);
-  const latestAssistant = findLatestAssistantTurnItem(visibleTurnItems);
+  const thread = useQuietThreadShell(threadRef);
+  const showSecondaryRows = density !== "essential";
+  const timelineRef =
+    visible.objective || (showSecondaryRows && (visible.requests || visible.lastReply))
+      ? threadRef
+      : null;
+  const visibleTurnItems = useTimelineVisibleTurnItems(timelineRef);
+  const history = useThreadHistory(timelineRef);
+  const latestAssistant =
+    visible.lastReply && showSecondaryRows ? findLatestAssistantTurnItem(visibleTurnItems) : null;
   const liveAssistantText = useAssistantMessageText(
-    latestAssistant?.streaming ? activeRef : null,
+    latestAssistant?.streaming ? threadRef : null,
     latestAssistant?.id,
   );
   const openPrLink = useOpenPrLink(threadRef);
@@ -557,8 +563,6 @@ export function ThreadDetailsGoal({
     }, 450);
   };
 
-  if (!isServerThread) return null;
-
   const latestVisible = thread?.source?.latestVisibleMessage;
   const summary = deriveThreadGoalSummary({
     visibleTurnItems,
@@ -570,20 +574,22 @@ export function ThreadDetailsGoal({
     latestVisibleAssistantText: latestVisible?.role === "assistant" ? latestVisible.text : null,
   });
 
-  const prChips = collectThreadPullRequestChips(thread);
-  const backgroundWork = deriveBackgroundWorkSummary(thread);
-  const snoozedUntil = resolveActiveSnoozedUntil(thread, nowIso);
+  const statusThread = visible.threadStatus ? thread : null;
+  const prChips = collectThreadPullRequestChips(statusThread);
+  const backgroundWork = deriveBackgroundWorkSummary(statusThread);
+  const snoozedUntil = resolveActiveSnoozedUntil(statusThread, nowIso);
   const snoozeLabel =
     snoozedUntil !== null
       ? formatUpcomingTimestamp(snoozedUntil, timestampFormat, nowMs, undefined, m)
       : "";
 
+  const objective = visible.objective ? summary.objective : null;
   const hasChips = prChips.length > 0 || backgroundWork !== null || snoozeLabel.length > 0;
-  const showSecondaryRows = density !== "essential";
-  const showRequests = showSecondaryRows && summary.requests.length > 1;
-  const showLastReply = showSecondaryRows && summary.lastAssistantReply !== null;
+  const showRequests = visible.requests && showSecondaryRows && summary.requests.length > 1;
+  const showLastReply =
+    visible.lastReply && showSecondaryRows && summary.lastAssistantReply !== null;
 
-  if (summary.objective === null && !hasChips && !showRequests && !showLastReply) {
+  if (objective === null && !hasChips && !showRequests && !showLastReply) {
     return null;
   }
 
@@ -612,126 +618,125 @@ export function ThreadDetailsGoal({
     ) : null;
 
   return (
-    <div data-thread-details-goal className="border-b border-foreground/12">
-      <ThreadDetailsSection
-        headingId="thread-details-goal-heading"
-        title={gt`Objetivo e estado`}
-        showHeading={false}
-        separated={false}
-      >
-        <div className="flex flex-col gap-1">
-          {summary.objective !== null ? (
-            <ExpandableGoalText
-              block={summary.objective}
-              expanded={expanded.objective}
-              onToggle={() => toggleField("objective")}
-              clampClass={objectiveClamp}
-              textClassName="text-xs/snug font-medium text-foreground/90"
-              trailingIndicator={partialHistoryHint}
-              expandLabel={gt`Expandir objetivo`}
-              collapseLabel={gt`Recolher objetivo`}
-            />
-          ) : null}
+    <ThreadDetailsSection
+      data-thread-details-goal
+      headingId="thread-details-goal-heading"
+      title={gt`Resumo da conversa`}
+      showHeading={false}
+      separated={false}
+    >
+      <div className="flex flex-col gap-1">
+        {objective !== null ? (
+          <ExpandableGoalText
+            block={objective}
+            expanded={expanded.objective}
+            onToggle={() => toggleField("objective")}
+            clampClass={objectiveClamp}
+            textClassName="text-xs/snug font-medium text-foreground/90"
+            trailingIndicator={partialHistoryHint}
+            expandLabel={gt`Expandir objetivo`}
+            collapseLabel={gt`Recolher objetivo`}
+          />
+        ) : null}
 
-          {hasChips ? (
-            <div className="flex flex-wrap items-center gap-1 px-2.5 py-0.5">
-              {visiblePrChips.map((source) => (
-                <LinkedPullRequestChip
-                  key={source.key}
-                  environmentId={threadRef.environmentId}
-                  projectId={thread?.projectId ?? null}
-                  source={source}
-                  onOpen={openPrLink}
-                />
-              ))}
-              {hiddenPrCount > 0 ? (
-                <Badge
-                  variant="secondary"
-                  className={CHIP_LAYOUT_CLASS}
-                  render={
-                    <button
-                      type="button"
-                      aria-expanded={false}
-                      aria-label={gt`Mostrar mais ${plural(
-                        { count: hiddenPrCount },
-                        {
-                          one: part`${{ count: hiddenPrCount }} PR`,
-                          other: part`${{ count: hiddenPrCount }} PRs`,
-                        },
-                      )}`}
-                      onClick={() => toggleField("allPrs")}
-                    />
-                  }
-                >
-                  <span className="tabular-nums">
-                    {gt`+${plural(
+        {hasChips ? (
+          <div className="flex flex-wrap items-center gap-1 px-2.5 py-0.5">
+            {visiblePrChips.map((source) => (
+              <LinkedPullRequestChip
+                key={source.key}
+                environmentId={threadRef.environmentId}
+                projectId={thread?.projectId ?? null}
+                source={source}
+                onOpen={openPrLink}
+              />
+            ))}
+            {hiddenPrCount > 0 ? (
+              <Badge
+                variant="secondary"
+                className={CHIP_LAYOUT_CLASS}
+                render={
+                  <button
+                    type="button"
+                    aria-expanded={false}
+                    aria-label={gt`Mostrar mais ${plural(
                       { count: hiddenPrCount },
                       {
                         one: part`${{ count: hiddenPrCount }} PR`,
                         other: part`${{ count: hiddenPrCount }} PRs`,
                       },
                     )}`}
-                  </span>
-                </Badge>
-              ) : expanded.allPrs && prChips.length > MAX_COLLAPSED_PR_CHIPS ? (
-                <Badge
-                  variant="secondary"
-                  className={CHIP_LAYOUT_CLASS}
-                  render={
-                    <button
-                      type="button"
-                      aria-expanded={true}
-                      onClick={() => toggleField("allPrs")}
-                    />
-                  }
-                >
-                  {gt`Menos`}
-                </Badge>
-              ) : null}
-              {backgroundWork !== null ? <BackgroundWorkChip summary={backgroundWork} /> : null}
-              {snoozeLabel.length > 0 ? (
-                <Badge variant="secondary" className={CHIP_LAYOUT_CLASS}>
-                  <ClockIcon aria-hidden className="size-3 shrink-0" />
-                  <span className="truncate tabular-nums">
-                    {gt`Adiada até ${{ time: snoozeLabel }}`}
-                  </span>
-                </Badge>
-              ) : null}
-            </div>
-          ) : null}
+                    onClick={() => toggleField("allPrs")}
+                  />
+                }
+              >
+                <span className="tabular-nums">
+                  {gt`+${plural(
+                    { count: hiddenPrCount },
+                    {
+                      one: part`${{ count: hiddenPrCount }} PR`,
+                      other: part`${{ count: hiddenPrCount }} PRs`,
+                    },
+                  )}`}
+                </span>
+              </Badge>
+            ) : expanded.allPrs && prChips.length > MAX_COLLAPSED_PR_CHIPS ? (
+              <Badge
+                variant="secondary"
+                className={CHIP_LAYOUT_CLASS}
+                render={
+                  <button
+                    type="button"
+                    aria-expanded={true}
+                    onClick={() => toggleField("allPrs")}
+                  />
+                }
+              >
+                {gt`Menos`}
+              </Badge>
+            ) : null}
+            {backgroundWork !== null ? <BackgroundWorkChip summary={backgroundWork} /> : null}
+            {snoozeLabel.length > 0 ? (
+              <Badge variant="secondary" className={CHIP_LAYOUT_CLASS}>
+                <ClockIcon aria-hidden className="size-3 shrink-0" />
+                <span className="truncate tabular-nums">
+                  {gt`Adiada até ${{ time: snoozeLabel }}`}
+                </span>
+              </Badge>
+            ) : null}
+          </div>
+        ) : null}
 
-          {showRequests ? (
-            <RequestTimeline requests={summary.requests} nowMs={nowMs} onJump={jumpToMessage} />
-          ) : null}
+        {showRequests ? (
+          <RequestTimeline requests={summary.requests} nowMs={nowMs} onJump={jumpToMessage} />
+        ) : null}
 
-          {showLastReply &&
-          summary.lastAssistantReply !== null &&
-          summary.lastAssistantReplyMessageId !== null ? (
-            <GoalJumpText
-              block={summary.lastAssistantReply}
-              textClassName="text-xs/snug text-muted-foreground"
-              prefix={
-                <span className="font-medium text-muted-foreground/80">{gt`Onde paramos:`} </span>
-              }
-              label={gt`Ir para a última resposta`}
-              onJump={() => jumpToMessage(summary.lastAssistantReplyMessageId)}
-            />
-          ) : showLastReply && summary.lastAssistantReply !== null ? (
-            <ExpandableGoalText
-              block={summary.lastAssistantReply}
-              expanded={expanded.lastReply}
-              onToggle={() => toggleField("lastReply")}
-              clampClass="line-clamp-1"
-              textClassName="text-xs/snug text-muted-foreground"
-              prefix={
-                <span className="font-medium text-muted-foreground/80">{gt`Onde paramos:`} </span>
-              }
-              expandLabel={gt`Expandir última resposta`}
-              collapseLabel={gt`Recolher última resposta`}
-            />
-          ) : null}
-        </div>
-      </ThreadDetailsSection>
-    </div>
+        {showLastReply &&
+        summary.lastAssistantReply !== null &&
+        summary.lastAssistantReplyMessageId !== null ? (
+          <GoalJumpText
+            block={summary.lastAssistantReply}
+            textClassName="text-xs/snug text-muted-foreground"
+            prefix={
+              <span className="font-medium text-muted-foreground/80">{gt`Onde paramos:`} </span>
+            }
+            label={gt`Ir para a última resposta`}
+            onJump={() => jumpToMessage(summary.lastAssistantReplyMessageId)}
+          />
+        ) : showLastReply && summary.lastAssistantReply !== null ? (
+          <ExpandableGoalText
+            block={summary.lastAssistantReply}
+            expanded={expanded.lastReply}
+            onToggle={() => toggleField("lastReply")}
+            clampClass="line-clamp-1"
+            textClassName="text-xs/snug text-muted-foreground"
+            prefix={
+              <span className="font-medium text-muted-foreground/80">{gt`Onde paramos:`} </span>
+            }
+            expandLabel={gt`Expandir última resposta`}
+            collapseLabel={gt`Recolher última resposta`}
+          />
+        ) : null}
+      </div>
+    </ThreadDetailsSection>
   );
 }

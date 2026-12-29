@@ -4,6 +4,13 @@ import { msg } from "gt-react";
 
 // Ids are stored in client settings, so never rename one.
 export const THREAD_DETAILS_ITEMS = [
+  // #region kw:thread-details-layout
+  { id: "objective", label: msg("Objetivo da conversa"), defaultVisible: true },
+  { id: "threadStatus", label: msg("Estado da conversa"), defaultVisible: true },
+  { id: "requests", label: msg("Pedidos"), defaultVisible: true },
+  { id: "lastReply", label: msg("Onde paramos"), defaultVisible: true },
+  { id: "projectPin", label: msg("Fixar projeto no topo"), defaultVisible: true },
+  // #endregion kw:thread-details-layout
   { id: "environment", label: msg("Environment"), defaultVisible: true },
   { id: "workspace", label: msg("Local checkout or worktree"), defaultVisible: true },
   { id: "openIn", label: msg("Open in editor"), defaultVisible: true },
@@ -96,6 +103,10 @@ export function isDefaultThreadDetailsVisibility(visibility: ThreadDetailsVisibi
 // The card's movable blocks. A block in a group shares one section with group neighbors next to it.
 // Ids are stored in client settings, so never rename one.
 export const THREAD_DETAILS_BLOCKS = [
+  // #region kw:thread-details-layout
+  { id: "threadGoal", group: null, label: msg("Resumo da conversa") },
+  { id: "projectPin", group: null, label: msg("Fixar projeto no topo") },
+  // #endregion kw:thread-details-layout
   { id: "environment", group: "workspace", label: msg("Environment") },
   { id: "workspace", group: "workspace", label: msg("Local checkout or worktree") },
   { id: "openIn", group: "workspace", label: msg("Open in editor") },

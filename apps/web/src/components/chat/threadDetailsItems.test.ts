@@ -58,6 +58,10 @@ describe("thread details items", () => {
         threadDetailsOrder: ["relationships", "retired", "environment", "branch", "relationships"],
       }),
     ).toEqual([
+      // #region kw:thread-details-layout
+      "threadGoal",
+      "projectPin",
+      // #endregion kw:thread-details-layout
       "relationships",
       "tasks",
       // #region kw:branch-actions
@@ -82,7 +86,7 @@ describe("thread details items", () => {
   it("saves an order equal to the default as empty", () => {
     const order = resolveThreadDetailsOrder({ threadDetailsOrder: [] });
     // #region kw:thread-details-layout
-    const moved = moveThreadDetailsBlock(order, "machineLoad", "environment");
+    const moved = moveThreadDetailsBlock(order, "machineLoad", "threadGoal");
     expect(moved[0]).toBe("machineLoad");
     expect(
       moveThreadDetailsBlock(
@@ -91,10 +95,10 @@ describe("thread details items", () => {
         "branchSync",
       ),
     ).toEqual([]);
-    // #endregion kw:thread-details-layout
-    expect(moveThreadDetailsBlock(order, "environment", "workspace").slice(0, 2)).toEqual([
-      "workspace",
-      "environment",
+    expect(moveThreadDetailsBlock(order, "threadGoal", "projectPin").slice(0, 2)).toEqual([
+      "projectPin",
+      "threadGoal",
     ]);
+    // #endregion kw:thread-details-layout
   });
 });
