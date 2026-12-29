@@ -1,7 +1,27 @@
 import { PromptCoachAdvice } from "@t3tools/contracts/git";
 import * as Schema from "effect/Schema";
+import { create } from "zustand";
 
 import { useLocalStorage, writeLocalStorageValue } from "~/hooks/useLocalStorage";
+
+type CoachState =
+  | { kind: "loading"; controller: AbortController }
+  | { kind: "empty" }
+  | { kind: "failed"; detail: string };
+
+const useRuns = create<ReadonlyMap<string, { draftKey: string; state: CoachState }>>(
+  () => new Map(),
+);
+
+function clearRun(threadKey: string) {
+  const runs = useRuns.getState();
+  const previous = runs.get(threadKey);
+  if (!previous) return;
+  if (previous.state.kind === "loading") previous.state.controller.abort();
+  const next = new Map(runs);
+  next.delete(threadKey);
+  useRuns.setState(next, true);
+}
 
 const Guide = Schema.Struct({
   at: Schema.Number,
@@ -21,15 +41,22 @@ const Journal = Schema.NullOr(
 const key = (threadKey: string) => `kw:prompt-coach:v1:${threadKey}`;
 
 export function usePromptCoachHistory(threadKey: string, draftKey: string) {
+  const run = useRuns((runs) => runs.get(threadKey));
   const [journal, save] = useLocalStorage(key(threadKey), null, Journal);
   const guides = journal?.guides ?? [];
   const current = journal?.draftKey === draftKey ? guides[0] : undefined;
 
   return {
     current,
+    transient: run?.draftKey === draftKey ? run.state : null,
+    show: (state: CoachState | null) => {
+      clearRun(threadKey);
+      if (state)
+        useRuns.setState(new Map(useRuns.getState()).set(threadKey, { draftKey, state }), true);
+    },
     history: current ? guides.slice(1) : guides,
-    record: (advice: PromptCoachAdvice) => {
-      const guide = { at: Date.now(), advice, applied: [] };
+    record: (advice: PromptCoachAdvice, applied: ReadonlyMap<string, number>) => {
+      const guide = { at: Date.now(), advice, applied: [...applied] };
       save((prior) => ({ draftKey, guides: [guide, ...(prior?.guides ?? [])] }));
     },
     archive: () => {
@@ -47,5 +74,6 @@ export function usePromptCoachHistory(threadKey: string, draftKey: string) {
 }
 
 export function removePromptCoachHistory(threadKey: string) {
+  clearRun(threadKey);
   writeLocalStorageValue(key(threadKey), null, null, Journal);
 }

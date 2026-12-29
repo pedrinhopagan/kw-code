@@ -1,20 +1,38 @@
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { resolveProviderSkillsForCwd } from "@t3tools/client-runtime/providerSkills";
+import { formatComposerContextProviderPayload } from "@t3tools/shared/composerContextReferences";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { TextGenerationError } from "@t3tools/contracts/git";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
 import { ChevronDownIcon, XIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 import { isCommandPaletteOpen } from "~/commandPaletteBus";
 import type { ComposerHandleRef } from "~/composerHandleContext";
-import { type ComposerThreadTarget, useComposerDraftStore } from "~/composerDraftStore";
+import {
+  type ComposerThreadTarget,
+  composerDraftHasUserContent,
+  readComposerDraftPrompt,
+  resolveLiveComposerDraftTarget,
+  useComposerDraftStore,
+} from "~/composerDraftStore";
+import { pendingDraftWork } from "~/components/chat/pendingDraftWork";
+import {
+  countPreparingComposerImages,
+  waitForPreparingComposerImages,
+} from "~/components/chat/preparingComposerImages";
 import { isSideChatShortcutTarget } from "~/components/chat/useChatShortcuts";
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Spinner } from "~/components/ui/spinner";
+import {
+  startAttachmentUpload,
+  refreshExpiredAttachmentUploads,
+  getUploadedAttachments,
+} from "~/lib/attachmentUploadQueue";
+import { buildMessageContext, asKnownContextRecord } from "~/lib/composerContextRecords";
 import { isEditableFocused } from "~/lib/editableFocus";
 import { isElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
 import { isTerminalFocused } from "~/lib/terminalFocus";
@@ -23,19 +41,17 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import type { ChatMessage } from "~/types";
 import { usePromptCoachHistory } from "./promptCoachHistory";
 import { PromptCoachActions } from "./PromptCoachActions";
-import { isPromptCoachShortcut, promptCoachMessages, promptCoachSkills } from "./promptCoach.logic";
-
-interface ShownCoach {
-  readonly draftKey: string;
-  readonly state: CoachState;
-}
-
-type CoachState = { kind: "loading" } | { kind: "empty" } | { kind: "failed"; detail: string };
+import {
+  isPromptCoachShortcut,
+  promptCoachMessages,
+  promptCoachSkills,
+  promptCorrections,
+} from "./promptCoach.logic";
 
 const isTextGenerationError = Schema.is(TextGenerationError);
 
 const isDraftEmpty = (target: ComposerThreadTarget) =>
-  (useComposerDraftStore.getState().getComposerDraft(target)?.prompt ?? "").trim() === "";
+  !composerDraftHasUserContent(useComposerDraftStore.getState().getComposerDraft(target));
 
 const isWritingOutsideComposer = (target: EventTarget | null) =>
   isEditableFocused(target) &&
@@ -59,53 +75,81 @@ export function usePromptCoach(props: {
   const gt = useGT();
   const view = useOwnerWindow();
   const coach = useAtomCommand(serverEnvironment.promptCoach, { reportFailure: false });
-  const [shown, setShown] = useState<ShownCoach | null>(null);
-  const { current, history, record, archive, update } = usePromptCoachHistory(
+  const { current, history, record, archive, update, show, transient } = usePromptCoachHistory(
     props.threadKey,
     props.draftKey,
   );
-  const transient = shown?.draftKey === props.draftKey ? shown.state : null;
-  const request = useRef<AbortController | null>(null);
-
   const close = () => {
     if (current && !transient) archive();
-    request.current?.abort();
-    request.current = null;
-    setShown(null);
+    show(null);
   };
 
   const run = async () => {
     if (!props.enabled) return;
     props.reveal();
     const composer = props.composerRef.current?.getSendContext();
-    const { draftKey, environmentId, provider, cwd } = props;
-    request.current?.abort();
-    request.current = null;
+    const { draftKey, draftTarget, environmentId, provider, cwd } = props;
     if (!composer || composer.answeringPendingUserInput) {
-      setShown({
-        draftKey,
-        state: {
-          kind: "failed",
-          detail: composer
-            ? gt`Conclua a resposta pendente antes de pedir dicas.`
-            : gt`O campo de mensagem ainda não está disponível.`,
-        },
+      show({
+        kind: "failed",
+        detail: composer
+          ? gt`Conclua a resposta pendente antes de pedir dicas.`
+          : gt`O campo de mensagem ainda não está disponível.`,
       });
       return;
     }
-    const prompt = composer.prompt;
-    if (prompt.trim() === "") {
-      setShown({ draftKey, state: { kind: "empty" } });
+    const controller = new AbortController();
+    show({ kind: "loading", controller });
+    const staging = pendingDraftWork.has(draftKey) || countPreparingComposerImages(draftKey) > 0;
+    if (staging) {
+      await pendingDraftWork.wait(draftKey, controller.signal);
+      await waitForPreparingComposerImages(draftKey, controller.signal);
+      if (controller.signal.aborted) return;
+    }
+    const draft = useComposerDraftStore.getState().getComposerDraft(draftTarget);
+    const input = staging && draft ? draft : composer;
+    const { prompt, files, images } = input;
+    if (!prompt.trim() && !composerDraftHasUserContent(draft)) {
+      show({ kind: "empty" });
       return;
     }
-    const controller = new AbortController();
-    request.current = controller;
-    setShown({ draftKey, state: { kind: "loading" } });
+    const media = [...images, ...files];
+    for (const image of media) startAttachmentUpload({ environmentId, image, draftTarget });
+    if (media.length) {
+      await refreshExpiredAttachmentUploads({ environmentId, images: media, draftTarget });
+      if (controller.signal.aborted) return;
+    }
+    const attachments = getUploadedAttachments({ environmentId, images: media });
+    if (!attachments) {
+      show({ kind: "failed", detail: gt`Confira os anexos e tente novamente.` });
+      return;
+    }
+    const records =
+      buildMessageContext({
+        ...input,
+        replyTo: draft?.replyTo ?? null,
+        attachments: media.map((attachment, index) => ({
+          attachment,
+          attachmentId: attachments[index]?.id ?? attachment.id,
+        })),
+      })?.records ?? [];
+    const context = records
+      .flatMap((entry) => {
+        const record = asKnownContextRecord(entry);
+        return record
+          ? [
+              `${record.kind} (${record.contextId})\n${formatComposerContextProviderPayload(record)}`,
+            ]
+          : [];
+      })
+      .join("\n\n");
     const result = await coach(
       {
         environmentId,
         input: {
           prompt,
+          attachments,
+          context,
           cwd,
           projectTitle: props.projectTitle,
           threadTitle: props.threadTitle,
@@ -117,22 +161,36 @@ export function usePromptCoach(props: {
       },
       { signal: controller.signal },
     );
-    if (request.current !== controller) return;
-    request.current = null;
+    if (controller.signal.aborted) return;
     if (result._tag === "Success") {
-      record(result.value);
-      setShown(null);
+      const live = resolveLiveComposerDraftTarget(draftTarget);
+      const text = live && readComposerDraftPrompt(live);
+      const corrections =
+        text && text.startsWith(prompt) && promptCorrections(text, result.value.terms);
+      let applied: ReadonlyMap<string, number> = new Map();
+      if (live && text && corrections) {
+        const editor = props.composerRef.current;
+        if (editor?.getAttachmentTargetKey() === draftKey) {
+          if (
+            !editor.getSendContext().answeringPendingUserInput &&
+            editor.editPrompt(text, 0, text.length, corrections.text, corrections.mapOffset)
+          )
+            applied = corrections.applied;
+        } else {
+          useComposerDraftStore.getState().setPrompt(live, corrections.text);
+          applied = corrections.applied;
+        }
+      }
+      record(result.value, applied);
+      show(null);
       return;
     }
     const failure = squashAtomCommandFailure(result);
-    setShown({
-      draftKey,
-      state: {
-        kind: "failed",
-        detail: isTextGenerationError(failure)
-          ? failure.detail
-          : gt`Não consegui falar com o servidor.`,
-      },
+    show({
+      kind: "failed",
+      detail: isTextGenerationError(failure)
+        ? failure.detail
+        : gt`Não consegui falar com o servidor.`,
     });
   };
 
@@ -157,6 +215,8 @@ export function usePromptCoach(props: {
     return () => view.removeEventListener("keydown", listener, true);
   }, [view]);
   const onDraftChange = useEffectEvent(() => {
+    if (pendingDraftWork.has(props.draftKey) || countPreparingComposerImages(props.draftKey))
+      return;
     const empty = isDraftEmpty(props.draftTarget);
     if (current && empty) archive();
     if (transient && empty !== (transient.kind === "empty")) close();
@@ -166,9 +226,6 @@ export function usePromptCoach(props: {
     if (!current && !transient) return;
     return useComposerDraftStore.subscribe(() => onDraftChange());
   }, [current, transient]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stops the running agent when the chat unmounts
-  useEffect(() => () => request.current?.abort(), []);
-
   const edit = (id: string, prompt: string, start: number, end: number, text: string) => {
     const composer = props.composerRef.current;
     if (

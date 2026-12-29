@@ -1,4 +1,6 @@
-import type { PromptCoachInput } from "@t3tools/contracts/git";
+import { collectComposerPromptInlineTokens } from "@t3tools/client-runtime/composer-editor/mentions";
+import { markdownLinkExclusionRanges } from "@t3tools/shared/composerContextReferences";
+import type { PromptCoachAdvice, PromptCoachInput } from "@t3tools/contracts/git";
 import type { ServerProviderSkill } from "@t3tools/contracts/server";
 import { matchInlineSkills } from "@t3tools/shared/inlineSkills";
 
@@ -47,4 +49,58 @@ export function promptCoachMessages(
     .filter((message) => message.text.trim() !== "")
     .slice(-MAX_MESSAGES)
     .map((message) => ({ role: message.role, text: clip(message.text, MAX_MESSAGE_CHARS) }));
+}
+
+function uniquePosition(prompt: string, text: string) {
+  const index = prompt.indexOf(text);
+  if (!text || index === -1 || index !== prompt.lastIndexOf(text)) return -1;
+  const end = index + text.length;
+  const word = /[\p{L}\p{N}_]/u;
+  if (word.test(text[0]!) && word.test(prompt[index - 1] ?? "")) return -1;
+  if (word.test(text.at(-1)!) && word.test(prompt[end] ?? "")) return -1;
+  return index;
+}
+
+export function promptCorrections(prompt: string, terms: PromptCoachAdvice["terms"]) {
+  if (!terms.length) return null;
+  const protectedRanges = [
+    ...collectComposerPromptInlineTokens(prompt),
+    ...markdownLinkExclusionRanges(prompt),
+  ];
+  const edits = terms
+    .map(({ written, better }) => {
+      const start = uniquePosition(prompt, written);
+      return { start, end: start + written.length, written, better };
+    })
+    .sort((a, b) => a.start - b.start);
+  const applied = new Map<string, number>();
+  let end = 0;
+  let text = "";
+  for (const edit of edits) {
+    if (edit.start < end || protectedRanges.some((r) => r.start < edit.end && r.end > edit.start))
+      continue;
+    if (
+      /[\r\n]/.test(edit.better) ||
+      edit.written.match(/[\d$@%#`/\\]/gu)?.join("") !==
+        edit.better.match(/[\d$@%#`/\\]/gu)?.join("")
+    )
+      continue;
+    text += prompt.slice(end, edit.start);
+    applied.set(JSON.stringify([edit.written, edit.better]), text.length);
+    text += edit.better;
+    end = edit.end;
+  }
+  if (!applied.size) return null;
+  text += prompt.slice(end);
+  const mapOffset = (offset: number) => {
+    let delta = 0;
+    for (const edit of edits) {
+      if (edit.start >= offset) break;
+      if (!applied.has(JSON.stringify([edit.written, edit.better]))) continue;
+      if (offset < edit.end) return delta + Math.min(offset, edit.start + edit.better.length);
+      delta += edit.better.length - edit.written.length;
+    }
+    return offset + delta;
+  };
+  return { text, applied, mapOffset };
 }

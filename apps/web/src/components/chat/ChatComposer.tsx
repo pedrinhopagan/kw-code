@@ -480,7 +480,13 @@ export interface ChatComposerHandle {
   addDroppedFolders: (folders: File[]) => void;
   hasPendingAttachments: () => boolean;
   // #region kw:prompt-coach
-  editPrompt: (prompt: string, start: number, end: number, replacement: string) => boolean;
+  editPrompt: (
+    prompt: string,
+    start: number,
+    end: number,
+    replacement: string,
+    mapOffset?: (offset: number) => number,
+  ) => boolean;
   // #endregion kw:prompt-coach
   insertTextAtEnd: (
     text: string,
@@ -4818,10 +4824,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         countPreparingComposerImages(attachmentTargetKey) > 0 ||
         pendingDraftWork.has(attachmentTargetKey),
       // #region kw:prompt-coach
-      editPrompt: (prompt, start, end, replacement) =>
-        canInsertComposerText &&
-        promptRef.current === prompt &&
-        applyPromptReplacementStable(start, end, replacement, { focusEditorAfterReplace: false }),
+      editPrompt: (prompt, start, end, replacement, mapOffset) => {
+        if (!canInsertComposerText || promptRef.current !== prompt) return false;
+        const selection = mapOffset && composerEditorRef.current?.readSelectionRange();
+        return applyPromptReplacementStable(start, end, replacement, {
+          focusEditorAfterReplace: false,
+          ...(selection &&
+            mapOffset && {
+              selectionAfterReplace: {
+                start: mapOffset(selection.start),
+                end: mapOffset(selection.end),
+              },
+            }),
+        });
+      },
       // #endregion kw:prompt-coach
       insertTextAtEnd: insertComposerTextAtEndStable,
       pasteTextAtEnd: (clipboardData, options) => {

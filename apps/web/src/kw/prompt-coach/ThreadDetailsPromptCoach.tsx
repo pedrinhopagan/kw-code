@@ -141,7 +141,7 @@ export function ThreadDetailsPromptCoach({
           <DialogHeader>
             <DialogTitle>{gt`Instruções do instrutor`}</DialogTitle>
             <DialogDescription>
-              {gt`Estas instruções valem para todas as conversas deste ambiente. Só um clique aplica a sugestão ao rascunho.`}
+              {gt`O Alt+R corrige a escrita automaticamente. As outras sugestões só entram no pedido com um clique. Estas instruções valem para todas as conversas deste ambiente.`}
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>

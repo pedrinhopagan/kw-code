@@ -1,9 +1,8 @@
-import { collectComposerPromptInlineTokens } from "@t3tools/client-runtime/composer-editor/mentions";
 import type { PromptCoachAdvice } from "@t3tools/contracts/git";
 import { matchInlineSkills } from "@t3tools/shared/inlineSkills";
 import { diffWordsWithSpace } from "diff";
 import { useGT } from "gt-react";
-import { ArrowRightLeftIcon, CheckIcon, PlusIcon, Undo2Icon } from "lucide-react";
+import { CheckIcon, PlusIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
 
 import { type ComposerThreadTarget, useComposerDraftStore } from "~/composerDraftStore";
@@ -22,16 +21,6 @@ const plainLine = (text: string) =>
     .replace(/^\s*[-•*]\s+/, "")
     .replace(/\s+/g, " ")
     .trim();
-
-function uniquePosition(prompt: string, text: string) {
-  const index = prompt.indexOf(text);
-  if (!text || index === -1 || index !== prompt.lastIndexOf(text)) return -1;
-  const end = index + text.length;
-  const word = /[\p{L}\p{N}_]/u;
-  if (word.test(text[0]!) && word.test(prompt[index - 1] ?? "")) return -1;
-  if (word.test(text.at(-1)!) && word.test(prompt[end] ?? "")) return -1;
-  return index;
-}
 
 function PhraseChange({ original, text }: { original: string; text: string }) {
   const changes = diffWordsWithSpace(original, text);
@@ -70,7 +59,6 @@ export function PromptCoachActions({
   const prompt = useComposerDraftStore((store) =>
     draftTarget ? (store.getComposerDraft(draftTarget)?.prompt ?? "") : "",
   );
-  const tokens = collectComposerPromptInlineTokens(prompt);
   const [notice, setNotice] = useState("");
   const groups: { label: string; items: Suggestion[] }[] = [
     {
@@ -78,11 +66,13 @@ export function PromptCoachActions({
       items: advice.questions.map((text) => ({ text, question: true })),
     },
     {
-      label: gt`Substituir`,
-      items: advice.terms.map(({ written, better }) => ({
-        original: written,
-        text: better.trim(),
-      })),
+      label: gt`Correções de texto`,
+      items: edit
+        ? []
+        : advice.terms.map(({ written, better }) => ({
+            original: written,
+            text: better.trim(),
+          })),
     },
     {
       label: gt`Adicionar ao pedido`,
@@ -109,7 +99,7 @@ export function PromptCoachActions({
       );
     }
     const content = skill ? `$${skill} ${text}` : text;
-    const replacement = original ? text : `\n- ${content}`;
+    const replacement = `\n- ${content}`;
     const id = JSON.stringify([original, content]);
     const offset = applied.get(id);
     const added = offset !== undefined;
@@ -119,7 +109,7 @@ export function PromptCoachActions({
         {original ? <PhraseChange original={original} text={text} /> : text}
       </span>
     );
-    if (!edit) {
+    if (!edit || original) {
       return (
         <li key={id} className="flex items-start gap-2 px-2 py-1.5 text-sm leading-snug">
           {copy}
@@ -134,22 +124,17 @@ export function PromptCoachActions({
     }
     const duplicate =
       !added &&
-      !original &&
       (skill
         ? !matchInlineSkills(prompt, [{ name: skill }]).next().done
         : prompt.includes(content));
-    const from = added ? replacement : (original ?? "");
-    const to = added ? (original ?? "") : replacement;
-    const start = offset ?? (from ? uniquePosition(prompt, from) : prompt.length);
-    const end = start + from.length;
+    const start = offset ?? prompt.length;
+    const end = added ? start + replacement.length : start;
     const stale =
-      start < 0 ||
-      !prompt.startsWith(from, start) ||
-      (added && !original && end < prompt.length && prompt[end] !== "\n") ||
-      (original !== undefined && tokens.some((token) => token.start < end && token.end > start));
-    const label = added ? gt`Desfazer` : original ? gt`Substituir` : gt`Adicionar`;
+      added &&
+      (!prompt.startsWith(replacement, start) || (end < prompt.length && prompt[end] !== "\n"));
+    const label = added ? gt`Desfazer` : gt`Adicionar`;
     const activate = () => {
-      const changed = edit(id, prompt, start, end, to);
+      const changed = edit(id, prompt, start, end, added ? "" : replacement);
       setNotice(changed ? "" : gt`Confira o rascunho e tente novamente.`);
     };
     return (
@@ -161,7 +146,7 @@ export function PromptCoachActions({
             "group/action flex h-auto min-h-8 items-start gap-2 border px-2 py-1.5 text-start leading-snug font-normal whitespace-normal outline-none enabled:cursor-pointer enabled:hover:border-primary/60 enabled:hover:text-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset enabled:active:border-primary disabled:pointer-events-none disabled:opacity-60",
             added && "text-muted-foreground",
           )}
-          aria-label={`${label} ${original ? original + " → " : ""}${content}`}
+          aria-label={`${label} ${content}`}
           aria-pressed={added}
           disabled={duplicate || stale}
           onMouseDown={(event) => event.preventDefault()}
@@ -183,8 +168,6 @@ export function PromptCoachActions({
                   <Undo2Icon className="hidden size-3.5 group-hover/action:block group-focus-visible/action:block" />
                 )}
               </>
-            ) : original ? (
-              <ArrowRightLeftIcon className="size-3.5" />
             ) : (
               <PlusIcon className="size-3.5" />
             )}

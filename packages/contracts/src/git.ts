@@ -12,6 +12,9 @@ import {
 } from "./baseSchemas.ts";
 import { SourceControlProviderError, SourceControlProviderInfo } from "./sourceControl.ts";
 import { VcsDriverKind } from "./vcs.ts";
+// #region kw:prompt-coach
+import { ChatAttachment, PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "./chatAttachment.ts";
+// #endregion kw:prompt-coach
 
 const TrimmedNonEmptyStringSchema = TrimmedNonEmptyString;
 const GitFilePath = Schema.String.check(Schema.isNonEmpty());
@@ -443,6 +446,10 @@ export class TextGenerationError extends Schema.TaggedError<TextGenerationError>
 // #region kw:prompt-coach
 export const PromptCoachInput = Schema.Struct({
   prompt: Schema.String,
+  context: Schema.optionalKey(Schema.String),
+  attachments: Schema.optionalKey(
+    Schema.Array(ChatAttachment).check(Schema.isMaxLength(PROVIDER_SEND_TURN_MAX_ATTACHMENTS)),
+  ),
   cwd: Schema.NullOr(TrimmedNonEmptyStringSchema),
   projectTitle: Schema.NullOr(Schema.String),
   threadTitle: Schema.NullOr(Schema.String),

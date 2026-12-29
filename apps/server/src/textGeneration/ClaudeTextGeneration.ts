@@ -321,6 +321,18 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
     // `claude -p` accepts images only as content blocks of a stream-json user message.
     const apiModelId = resolveClaudeCatalogApiModelId(catalog, resolvedModelSelection);
     const imageBlocks = textOnlyModels.has(apiModelId) ? [] : yield* readImageBlocks(attachments);
+    // #region kw:prompt-coach
+    if (
+      operation === "generatePromptCoachAdvice" &&
+      attachments &&
+      imageBlocks.length !== attachments.filter((attachment) => attachment.type === "image").length
+    ) {
+      return yield* new TextGenerationError({
+        operation,
+        detail: "Não consegui enviar todas as imagens. Confira os anexos e o modelo do instrutor.",
+      });
+    }
+    // #endregion kw:prompt-coach
     const imageStdin =
       imageBlocks.length > 0
         ? `${yield* encodeJsonForOperation(
@@ -425,7 +437,12 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
     const rawStdout = yield* runClaudeAttempt(true).pipe(
       // Text-only models (custom models behind Anthropic-compatible endpoints) reject image blocks.
       Effect.filterOrElse(
-        (result) => result.exitCode === 0 || imageStdin === undefined,
+        // #region kw:prompt-coach
+        (result) =>
+          operation === "generatePromptCoachAdvice" ||
+          result.exitCode === 0 ||
+          imageStdin === undefined,
+        // #endregion kw:prompt-coach
         (imageResult) =>
           runClaudeAttempt(false).pipe(
             Effect.tap((result) =>

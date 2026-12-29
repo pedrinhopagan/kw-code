@@ -126,6 +126,7 @@ export interface TranscriptionPostProcessingResult {
 
 // #region kw:prompt-coach
 export interface PromptCoachGenerationInput {
+  attachments?: ReadonlyArray<ChatAttachment> | undefined;
   cwd: string;
   prompt: string;
   modelSelection: ModelSelection;

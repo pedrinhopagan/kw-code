@@ -281,6 +281,18 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
     S["DecodingServices"]
   > {
     const imagePaths = yield* materializeImageAttachments(attachments);
+    // #region kw:prompt-coach
+    if (
+      operation === "generatePromptCoachAdvice" &&
+      attachments &&
+      imagePaths.length !== attachments.filter((attachment) => attachment.type === "image").length
+    ) {
+      return yield* new TextGenerationError({
+        operation,
+        detail: "Não consegui enviar todas as imagens. Confira os anexos e o modelo do instrutor.",
+      });
+    }
+    // #endregion kw:prompt-coach
     const schemaJson = yield* encodeJsonForOperation(
       operation,
       toJsonSchemaObject(outputSchemaJson),
