@@ -6,7 +6,7 @@ import type { ServerProvider } from "@t3tools/contracts/server";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
 import { ChevronDownIcon, XIcon } from "lucide-react";
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { isCommandPaletteOpen } from "~/commandPaletteBus";
 import type { ComposerHandleRef } from "~/composerHandleContext";
@@ -21,6 +21,7 @@ import { isTerminalFocused } from "~/lib/terminalFocus";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import type { ChatMessage } from "~/types";
+import { PromptCoachActions } from "./PromptCoachActions";
 import { isPromptCoachShortcut, promptCoachMessages, promptCoachSkills } from "./promptCoach.logic";
 
 interface ShownCoach {
@@ -32,7 +33,11 @@ interface ShownCoach {
 type CoachState =
   | { kind: "loading" }
   | { kind: "empty" }
-  | { kind: "ready"; advice: PromptCoachAdvice }
+  | {
+      kind: "ready";
+      advice: PromptCoachAdvice;
+      applied: ReadonlyMap<string, number>;
+    }
   | { kind: "failed"; detail: string };
 
 const isTextGenerationError = Schema.is(TextGenerationError);
@@ -115,7 +120,11 @@ export function usePromptCoach(props: {
     if (request.current !== controller) return;
     request.current = null;
     if (result._tag === "Success") {
-      setShown({ draftKey, draftTarget, state: { kind: "ready", advice: result.value } });
+      setShown({
+        draftKey,
+        draftTarget,
+        state: { kind: "ready", advice: result.value, applied: new Map() },
+      });
       return;
     }
     const failure = squashAtomCommandFailure(result);
@@ -162,8 +171,31 @@ export function usePromptCoach(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stops the running agent when the chat unmounts
   useEffect(() => () => request.current?.abort(), []);
 
+  const active = shown?.draftKey === props.draftKey ? shown : null;
+  const edit = (id: string, prompt: string, start: number, end: number, text: string) => {
+    const composer = props.composerRef.current;
+    if (
+      !props.enabled ||
+      active?.state.kind !== "ready" ||
+      !composer ||
+      composer.getSendContext().answeringPendingUserInput ||
+      !composer.editPrompt(prompt, start, end, text)
+    )
+      return false;
+    const applied = new Map(active.state.applied);
+    for (const [key, offset] of applied) {
+      if (offset >= end) applied.set(key, offset + text.length - (end - start));
+    }
+    if (!applied.delete(id)) applied.set(id, start);
+    setShown({ ...active, state: { ...active.state, applied } });
+    return true;
+  };
+
   return {
-    state: shown?.draftKey === props.draftKey ? shown.state : null,
+    state:
+      active?.state.kind === "ready"
+        ? { ...active.state, draftTarget: active.draftTarget, edit }
+        : (active?.state ?? null),
     enabled: props.enabled,
     run,
     close,
@@ -189,7 +221,13 @@ function revealGuide(node: HTMLElement | null) {
   return () => view.cancelAnimationFrame(frame);
 }
 
-export function PromptCoachGuide({ state, close }: { state: CoachState; close: () => void }) {
+export function PromptCoachGuide({
+  state,
+  close,
+}: {
+  state: NonNullable<PromptCoachController["state"]>;
+  close: () => void;
+}) {
   const gt = useGT();
   const dismiss = (
     <Button
@@ -215,40 +253,17 @@ export function PromptCoachGuide({ state, close }: { state: CoachState; close: (
           <div className="flex items-center gap-1">
             <CollapsibleTrigger className="group flex min-w-0 flex-1 items-center gap-1.5 py-1 text-start text-xs font-medium">
               <ChevronDownIcon className="size-3.5 text-muted-foreground transition-transform group-aria-expanded:rotate-180" />
-              {gt`Guia do prompt`}
+              {state.advice.goal || gt`Guia do prompt`}
             </CollapsibleTrigger>
             {dismiss}
           </div>
           <CollapsiblePanel>
-            <div className="flex flex-col gap-3 pt-2 pb-1">
-              <p className="text-muted-foreground">{state.advice.goal}</p>
-              <ul className="flex flex-col gap-2.5">
-                {state.advice.tips.map((tip) => (
-                  <li key={tip}>{tip}</li>
-                ))}
-              </ul>
-              {state.advice.skills.length > 0 ? (
-                <CoachSection title={gt`Skills`}>
-                  {state.advice.skills.map((skill) => (
-                    <li key={skill.name}>
-                      <span className="font-medium text-primary">${skill.name}</span>{" "}
-                      <span className="text-muted-foreground">{skill.reason}</span>
-                    </li>
-                  ))}
-                </CoachSection>
-              ) : null}
-              {state.advice.terms.length > 0 ? (
-                <CoachSection title={gt`Termos`}>
-                  {state.advice.terms.map((term) => (
-                    <li key={term.written}>
-                      <span className="text-muted-foreground">{term.written}</span>
-                      {" → "}
-                      {term.better}
-                    </li>
-                  ))}
-                </CoachSection>
-              ) : null}
-            </div>
+            <PromptCoachActions
+              advice={state.advice}
+              draftTarget={state.draftTarget}
+              applied={state.applied}
+              edit={state.edit}
+            />
           </CollapsiblePanel>
         </Collapsible>
       ) : (
@@ -269,14 +284,5 @@ export function PromptCoachGuide({ state, close }: { state: CoachState; close: (
         </div>
       )}
     </div>
-  );
-}
-
-function CoachSection(props: { readonly title: string; readonly children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-1.5 border-t pt-3">
-      <h3 className="text-muted-foreground text-xs">{props.title}</h3>
-      <ul className="flex flex-col gap-1.5">{props.children}</ul>
-    </section>
   );
 }

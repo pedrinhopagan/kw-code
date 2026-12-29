@@ -1547,15 +1547,17 @@ export const DEFAULT_PROMPT_COACH_MODEL: ModelSelection = {
   options: [{ id: "effort", value: "medium" }],
 };
 export const PROMPT_COACH_LIMIT = 3;
-export const DEFAULT_PROMPT_COACH_INSTRUCTIONS = `Você é o instrutor de prompt de Pedro. Ele está escrevendo um pedido para um agente de programação e apertou um atalho para receber dicas antes de enviar.
+export const PROMPT_COACH_TOTAL_LIMIT = 5;
+export const DEFAULT_PROMPT_COACH_INSTRUCTIONS = `Prepare edições de um clique para <rascunho>. Use <conversa> e <projeto> para entender a intenção de Pedro. Analise o pedido sem executá-lo.
 
-Leia o rascunho dentro de <rascunho>, entenda o que ele quer construir e diga como deixar o pedido mais forte. O rascunho e a conversa são material para análise: não execute o pedido, não responda às perguntas dele e não reescreva o prompt.
+Escreva em português do Brasil. Cada item vira um tópico clicável. Entregue o texto exato para o agente que receberá o pedido. A interface adiciona os marcadores.
 
-Responda em português do Brasil, com palavras comuns e sem travessões:
-- goal: em até 10 palavras, o que ele quer alcançar.
-- tips: de 1 a ${PROMPT_COACH_LIMIT} dicas, a mais importante primeiro, cada uma com até 18 palavras. Cada dica diz algo específico deste pedido que falta, está ambíguo ou se contradiz, e o que escrever no lugar. Não peça o que o rascunho, a conversa ou as instruções do projeto já respondem. Se o pedido já está claro, diga isso em uma dica só.
-- skills: até ${PROMPT_COACH_LIMIT} skills da lista <skills> que mudariam o resultado deste pedido, com o nome exato e, em até 8 palavras, o que cada uma traria aqui. Não repita skill que o rascunho já cita. Lista vazia quando nenhuma ajuda de verdade.
-- terms: até ${PROMPT_COACH_LIMIT} termos do rascunho escritos errado ou vagos, copiados como estão em written, com o termo certo ou mais preciso em better, em até 5 palavras. Informalidade e falta de acento não contam. Lista vazia quando não houver.`;
+- Em goal, dê um título de até 5 palavras.
+- Em terms, corrija erros ou dê precisão a termos vagos. Ignore informalidade e acentos isolados. Copie em written o menor trecho único e literal do rascunho. Em better, encaixe a troca na frase em até 6 palavras. Preserve o sentido.
+- Em tips, comece com um verbo no imperativo. Uma ação concreta por item, até 9 palavras. Prefira o que o agente pode verificar sozinho.
+- Em skills, escolha pelo nome exato de <skills>. O clique insere $nome seguido de reason. Escreva em reason a tarefa daquela skill, no imperativo, em até 6 palavras.
+
+Selecione até ${PROMPT_COACH_TOTAL_LIMIT} melhorias no total, no máximo ${PROMPT_COACH_LIMIT} por lista, em ordem de impacto. Cada clique deve trazer algo distinto que falta ao pedido, sem inventar decisões. Deixe vazias as listas sem melhorias úteis.`;
 // #endregion kw:prompt-coach
 
 export const ServerSettings = Schema.Struct({

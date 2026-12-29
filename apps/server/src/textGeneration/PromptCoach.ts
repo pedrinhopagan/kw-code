@@ -8,6 +8,7 @@ import {
   DEFAULT_PROMPT_COACH_INSTRUCTIONS,
   DEFAULT_PROMPT_COACH_MODEL,
   PROMPT_COACH_LIMIT,
+  PROMPT_COACH_TOTAL_LIMIT,
 } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 
@@ -72,16 +73,25 @@ export const coachPrompt = Effect.fn("PromptCoach.coach")(function* (
     modelSelection,
   });
   const known = new Set(input.skills.map((skill) => skill.name));
-  return {
-    goal: advice.goal,
-    tips: advice.tips.slice(0, PROMPT_COACH_LIMIT),
-    skills: advice.skills
-      .map((skill) => ({ ...skill, name: skill.name.replace(/^[$/]/, "") }))
-      .filter((skill) => known.has(skill.name))
-      .slice(0, PROMPT_COACH_LIMIT),
-    terms: advice.terms
-      .filter((term) => input.prompt.includes(term.written))
-      .slice(0, PROMPT_COACH_LIMIT),
-  } satisfies PromptCoachAdvice;
+  const tips = [...new Set(advice.tips.map((tip) => tip.trim()).filter(Boolean))].slice(
+    0,
+    PROMPT_COACH_LIMIT,
+  );
+  const terms = advice.terms
+    .filter(
+      ({ written, better }) =>
+        written.trim() && better.trim() && written !== better && input.prompt.includes(written),
+    )
+    .filter((term, index, all) => all.findIndex((item) => item.written === term.written) === index)
+    .slice(0, PROMPT_COACH_LIMIT);
+  const skills = advice.skills
+    .map((skill) => ({ ...skill, name: skill.name.replace(/^[$/]/, "") }))
+    .filter((skill) => known.delete(skill.name))
+    .slice(0, PROMPT_COACH_LIMIT);
+  while (tips.length + terms.length + skills.length > PROMPT_COACH_TOTAL_LIMIT) {
+    const longest = [tips, terms, skills].reduce((a, b) => (a.length >= b.length ? a : b));
+    longest.pop();
+  }
+  return { goal: advice.goal, tips, skills, terms } satisfies PromptCoachAdvice;
 });
 // #endregion kw:prompt-coach

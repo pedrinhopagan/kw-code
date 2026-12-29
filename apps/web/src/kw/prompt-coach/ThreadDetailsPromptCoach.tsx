@@ -143,7 +143,7 @@ export function ThreadDetailsPromptCoach({
           <DialogHeader>
             <DialogTitle>{gt`Instruções do instrutor`}</DialogTitle>
             <DialogDescription>
-              {gt`O Alt+R usa estas instruções em todas as conversas deste ambiente. O rascunho fica intacto.`}
+              {gt`Estas instruções valem para todas as conversas deste ambiente. Só um clique aplica a sugestão ao rascunho.`}
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>
