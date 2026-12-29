@@ -1,5 +1,6 @@
 // #region kw:imports
 import { isBranchAgentTerminal } from "~/kw/branch-actions/branchAgentWatch";
+import { isRunAppTerminal } from "~/kw/run-app/runApp.logic";
 // #endregion kw:imports
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { contextMenuSourceOf } from "../contextMenuSource";
@@ -1643,7 +1644,8 @@ function TerminalSplitPanes({
                   : {})}
                 // #region kw:branch-actions
                 onSessionExited={() => {
-                  if (!isBranchAgentTerminal(terminalId)) onCloseTerminal(terminalId, threadRef);
+                  if (!isBranchAgentTerminal(terminalId) && !isRunAppTerminal(terminalId))
+                    onCloseTerminal(terminalId, threadRef);
                 }}
                 // #endregion kw:branch-actions
                 onAddTerminalContext={onAddTerminalContext}

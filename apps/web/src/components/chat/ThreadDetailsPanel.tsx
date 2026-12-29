@@ -18,6 +18,7 @@ import { ThreadDetailsCard } from "./ThreadDetailsCard";
 // #region kw:imports
 import { ThreadDetailsBranch } from "~/kw/branch-actions/ThreadDetailsBranch";
 import type { BranchAgentRequest } from "~/kw/branch-actions/ThreadDetailsBranch.logic";
+import { ThreadDetailsRunAppRow } from "~/kw/run-app/ThreadDetailsRunAppRow";
 import { ThreadDetailsGoal } from "~/kw/thread-goal/ThreadDetailsGoal";
 import { ThreadDetailsDockSwitch } from "~/kw/sidebar-icon-dock/ThreadDetailsDockSwitch";
 // #endregion kw:imports
@@ -101,6 +102,10 @@ interface ThreadDetailsPanelProps extends Pick<
   // #region kw:branch-actions
   onRunBranchAgent?: ((request: BranchAgentRequest) => void) | undefined;
   // #endregion kw:branch-actions
+  // #region kw:run-app
+  onRunApp?: (() => void) | undefined;
+  onOpenRunAppScenario?: (() => void) | undefined;
+  // #endregion kw:run-app
   onOpenChanges?: () => void;
   onRunProjectScript: (script: ProjectScript) => void;
   onAddProjectScript: ComponentProps<typeof ProjectScriptsControl>["onAddScript"];
@@ -268,19 +273,32 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           ) : null,
           scripts:
             show.scripts && props.activeProjectScripts ? (
-              <ProjectScriptsControl
-                environmentId={props.environmentId}
-                displayMode="panel"
-                scripts={props.activeProjectScripts}
-                fileScripts={t3File.scripts}
-                onActionsMenuOpen={t3File.refresh}
-                preferredScriptId={props.preferredScriptId}
-                onRunScript={props.onRunProjectScript}
-                onAddScript={props.onAddProjectScript}
-                onUpdateScript={props.onUpdateProjectScript}
-                onDeleteScript={props.onDeleteProjectScript}
-              />
-            ) : null,
+              /* #region kw:run-app */
+              <>
+                <ThreadDetailsRunAppRow
+                  environmentId={props.environmentId}
+                  threadId={props.threadId}
+                  projectId={props.projectId}
+                  onRunApp={props.onRunApp}
+                  onOpenRunAppScenario={props.onOpenRunAppScenario}
+                />
+                {/* #endregion kw:run-app */}
+                <ProjectScriptsControl
+                  environmentId={props.environmentId}
+                  displayMode="panel"
+                  scripts={props.activeProjectScripts}
+                  fileScripts={t3File.scripts}
+                  onActionsMenuOpen={t3File.refresh}
+                  preferredScriptId={props.preferredScriptId}
+                  onRunScript={props.onRunProjectScript}
+                  onAddScript={props.onAddProjectScript}
+                  onUpdateScript={props.onUpdateProjectScript}
+                  onDeleteScript={props.onDeleteProjectScript}
+                />
+                {/* #region kw:run-app */}
+              </>
+            ) : /* #endregion kw:run-app */
+            null,
           branch:
             show.branch || show.pullRequests ? (
               <>

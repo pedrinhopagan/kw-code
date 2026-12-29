@@ -418,6 +418,8 @@ import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { useBranchAgentRunner } from "~/kw/branch-actions/useBranchAgentRunner";
 import { TimelineContexts } from "~/kw/handoff-model-pick/HandoffModelPick";
 import { ResetCreditBanner } from "~/kw/reset-credit-banner/ResetCreditBanner";
+import { RunAppScenarioDialog } from "~/kw/run-app/RunAppScenarioDialog";
+import { useRunAppRunner } from "~/kw/run-app/useRunAppRunner";
 // #endregion kw:imports
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import {
@@ -3766,6 +3768,22 @@ export default function ChatView(props: ChatViewProps) {
   // #region kw:branch-actions
   const runBranchAgentStable = useBranchAgentRunner(activeThreadRef, runProjectScriptStable);
   // #endregion kw:branch-actions
+  // #region kw:run-app
+  const runAppRunner = useRunAppRunner({
+    enabled: Boolean(activeThreadRef && activeProject && canOperateTerminal),
+    embedded,
+    environmentId,
+    threadId,
+    threadRef: activeThreadRef,
+    activeThread,
+    activeProject,
+    scripts: activeProjectScripts,
+    preferredScriptId: activeProject
+      ? (lastInvokedScriptByProjectId[activeProject.id] ?? null)
+      : null,
+    runProjectScript: runProjectScriptStable,
+  });
+  // #endregion kw:run-app
   const onComposerResumeStable = useStableCallback(onResume);
   const onComposerCompactContextStable = useStableCallback(onCompactContext);
   // Rebuilt on every item update but only read from key handlers, so the composer can skip those.
@@ -4915,6 +4933,10 @@ export default function ChatView(props: ChatViewProps) {
                   // #region kw:branch-actions
                   onRunBranchAgent={runBranchAgentStable}
                   // #endregion kw:branch-actions
+                  // #region kw:run-app
+                  onRunApp={canOperateTerminal ? runAppRunner.runAuto : undefined}
+                  onOpenRunAppScenario={canOperateTerminal ? runAppRunner.openScenario : undefined}
+                  // #endregion kw:run-app
                   {...(isGitRepo ? { onOpenChanges: openChangesFromThreadPanelStable } : {})}
                   onRunProjectScript={runProjectScriptStable}
                   onAddProjectScript={saveProjectScriptStable}
@@ -4936,6 +4958,15 @@ export default function ChatView(props: ChatViewProps) {
                   cwd={activeProject?.workspaceRoot ?? null}
                   onPrepared={handlePreparedPullRequestThreadStable}
                 />
+                {/* #region kw:run-app */}
+                <RunAppScenarioDialog
+                  open={runAppRunner.scenarioOpen}
+                  environmentId={detailsEnvironmentId}
+                  projectId={detailsProjectId}
+                  onOpenChange={runAppRunner.setScenarioOpen}
+                  onSubmit={runAppRunner.runWithScenario}
+                />
+                {/* #endregion kw:run-app */}
               </>
             )}
           </ThreadFindCanvas>
