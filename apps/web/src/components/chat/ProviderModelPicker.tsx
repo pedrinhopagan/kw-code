@@ -36,9 +36,11 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 // #region kw:imports
-import { altHoldInitialFocus } from "~/kw/alt-hold-picker/altHoldPicker";
+import { AltPicker, altPickerEntryRow } from "~/kw/alt-hold-picker/AltPicker";
+import { useOpenedByAltHold } from "~/kw/alt-hold-picker/altHoldPicker";
 import { PickerCursorScope } from "~/kw/picker-cursor/PickerCursor";
 import { landOnModelRow } from "~/kw/picker-cursor/pickerGrid";
+import type { TraitsSelectionInput } from "./TraitsPicker";
 // #endregion kw:imports
 
 /** Holds the page still behind the open picker; its lifetime is the popup element's. */
@@ -146,10 +148,16 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   popupHeader?: ReactNode;
   triggerIcon?: ReactNode;
   // #endregion kw:branch-actions
+  // #region kw:alt-hold-picker
+  altPickerTraits?: TraitsSelectionInput | null;
+  // #endregion kw:alt-hold-picker
 }) {
   const composerFloatingLayerProps = useComposerMenuProps();
   const [uncontrolledIsMenuOpen, setUncontrolledIsMenuOpen] = useState(false);
   const isMenuOpen = props.open ?? uncontrolledIsMenuOpen;
+  // #region kw:alt-hold-picker
+  const openedByAltHold = useOpenedByAltHold(isMenuOpen);
+  // #endregion kw:alt-hold-picker
   const registry = useContext(RegistryContext);
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
@@ -514,7 +522,10 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
         initialFocus={
           isCoarsePointer
             ? popupRef
-            : () => altHoldInitialFocus(popupRef.current) ?? searchInputRef.current
+            : () =>
+                openedByAltHold && popupRef.current
+                  ? altPickerEntryRow(popupRef.current)
+                  : searchInputRef.current
         }
         // #endregion kw:alt-hold-picker
         align={props.popupAlign ?? "start"}
@@ -530,7 +541,22 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
         {/* #region kw:branch-actions */}
         {props.popupHeader}
         {/* #endregion kw:branch-actions */}
-        {props.effortColumn ? (
+        {/* #region kw:alt-hold-picker */}
+        {openedByAltHold ? (
+          <AltPicker
+            environmentId={props.environmentId}
+            activeInstanceId={activeInstanceId}
+            activeModel={selectedModel?.slug ?? props.model}
+            lockedProvider={props.lockedProvider}
+            lockedContinuationGroupKey={props.lockedContinuationGroupKey ?? null}
+            instanceEntries={props.instanceEntries}
+            modelOptionsByInstance={props.modelOptionsByInstance}
+            traits={props.altPickerTraits ?? null}
+            getModelDisabledReason={props.getModelDisabledReason}
+            onPick={props.onInstanceModelChange}
+          />
+        ) : /* #endregion kw:alt-hold-picker */
+        props.effortColumn ? (
           <DockedPickerContext value={{ modelLabel: triggerTitle }}>
             <div className="flex max-h-(--available-height) max-w-(--available-width) flex-col">
               {/* One fixed height, so a model with more options never resizes the popup. Short

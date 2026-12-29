@@ -1,6 +1,6 @@
-type Column = "account" | "model" | "effort";
+export type PickerColumn = "account" | "model" | "effort";
 
-const ROWS: Record<Column, string> = {
+const ROWS: Record<PickerColumn, string> = {
   account:
     "[data-model-picker-provider]:not([data-model-picker-provider='favorites']) button:not(:disabled):not([aria-disabled='true'])",
   model: "[role='option']:not([data-disabled])",
@@ -12,13 +12,21 @@ const middle = (row: Element) => {
   return box.top + box.height / 2;
 };
 
-function rowAt(from: Element, y: number, column: Column): HTMLElement | null {
+function rowAt(from: Element, y: number, column: PickerColumn): HTMLElement | null {
   const rows = from.closest("[data-picker-scope]")?.querySelectorAll<HTMLElement>(ROWS[column]);
   let nearest: HTMLElement | null = null;
   for (const row of rows ?? []) {
     if (!nearest || Math.abs(middle(row) - y) < Math.abs(middle(nearest) - y)) nearest = row;
   }
   return nearest;
+}
+
+export function pickerRows(root: Element, column: PickerColumn): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(ROWS[column])];
+}
+
+export function rowBeside(from: Element, column: PickerColumn): HTMLElement | null {
+  return rowAt(from, middle(from), column);
 }
 
 function highlightedModel(from: Element): HTMLElement | null {

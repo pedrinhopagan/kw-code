@@ -223,6 +223,9 @@ export function ComposerControlsBar(props: {
       triggerShortcuts={
         pickerOwnsModeShortcut ? "composer.effort composer.mode" : "composer.effort"
       }
+      // #region kw:alt-hold-picker
+      altPickerTraits={traitsInput}
+      // #endregion kw:alt-hold-picker
       effortColumn={<ComposerEffortColumn traits={traitsInput} />}
       footer={
         <ComposerPickerFooter
