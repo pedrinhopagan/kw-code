@@ -42,7 +42,11 @@ import type { ChatMessage } from "~/types";
 import { usePromptCoachHistory } from "./promptCoachHistory";
 import { PromptCoachActions } from "./PromptCoachActions";
 import {
+  type DecisionEditPlan,
+  findDecisionSelection,
   isPromptCoachShortcut,
+  mapAdviceAfterCorrections,
+  normalizePromptCoachDecisions,
   promptCoachMessages,
   promptCoachSkills,
   promptCorrections,
@@ -181,17 +185,11 @@ export function usePromptCoach(props: {
           applied = corrections.applied;
         }
       }
-      const { choice } = result.value;
-      if (choice?.target && corrections && applied.size) {
-        const from = prompt.indexOf(choice.target);
-        const target = corrections.text.slice(
-          corrections.mapOffset(from),
-          corrections.mapOffset(from + choice.target.length),
-        );
-        record({ ...result.value, choice: { ...choice, target } }, applied);
-      } else {
-        record(result.value, applied);
-      }
+      const mapped =
+        corrections && applied.size
+          ? mapAdviceAfterCorrections(prompt, result.value, corrections)
+          : result.value;
+      record(mapped, applied);
       show(null);
       return;
     }
@@ -236,14 +234,8 @@ export function usePromptCoach(props: {
     if (!current && !transient) return;
     return useComposerDraftStore.subscribe(() => onDraftChange());
   }, [current, transient]);
-  const edit = (
-    id: string,
-    prompt: string,
-    start: number,
-    end: number,
-    text: string,
-    previous?: string,
-  ) => {
+
+  const applyEdit = (prompt: string, plan: DecisionEditPlan) => {
     const composer = props.composerRef.current;
     if (
       !props.enabled ||
@@ -251,16 +243,17 @@ export function usePromptCoach(props: {
       transient ||
       !composer ||
       composer.getSendContext().answeringPendingUserInput ||
-      !composer.editPrompt(prompt, start, end, text)
+      !composer.editPrompt(
+        prompt,
+        plan.start,
+        plan.end,
+        plan.replacement,
+        undefined,
+        plan.flashRange,
+      )
     )
       return false;
-    const applied = new Map(current.applied);
-    if (previous && previous !== id) applied.delete(previous);
-    for (const [key, offset] of applied) {
-      if (offset >= end) applied.set(key, offset + text.length - (end - start));
-    }
-    if (!applied.delete(id)) applied.set(id, start);
-    update(applied);
+    update(plan.applied);
     return true;
   };
 
@@ -274,7 +267,7 @@ export function usePromptCoach(props: {
             advice: current.advice,
             applied: new Map(current.applied),
             draftTarget: props.draftTarget,
-            edit,
+            applyEdit,
             at: current.at,
           }
         : null),
@@ -322,12 +315,29 @@ export function PromptCoachGuide({
       <XIcon />
     </Button>
   );
+  const decisions = state.kind === "ready" ? normalizePromptCoachDecisions(state.advice) : [];
+  const legacy = state.kind === "ready" && !state.advice.decisions?.length;
+  const answered =
+    state.kind === "ready"
+      ? decisions.filter((decision, index) =>
+          Boolean(findDecisionSelection(index, decision, state.applied, legacy)),
+        ).length
+      : 0;
   const clear =
     state.kind === "ready" &&
-    !state.advice.choice &&
+    !decisions.length &&
     !state.advice.questions.length &&
     !state.advice.skills.length &&
     !state.advice.tips.length;
+  const heading =
+    state.kind !== "ready"
+      ? ""
+      : decisions.length === 1
+        ? decisions[0]!.question
+        : decisions.length > 1
+          ? gt`${decisions.length} pontos para definir`
+          : state.advice.goal || gt`Guia do prompt`;
+
   return (
     <div
       key={state.kind === "ready" ? state.at : state.kind}
@@ -346,7 +356,12 @@ export function PromptCoachGuide({
           <div className="flex items-center gap-1 [&>button:hover]:border-foreground/20">
             <CollapsibleTrigger className="group flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-transparent px-2 py-1 text-start text-sm leading-snug font-medium outline-none hover:bg-foreground/5 focus-visible:border-ring active:bg-foreground/10">
               <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none" />
-              {state.advice.goal || gt`Guia do prompt`}
+              <span className="min-w-0 flex-1">{heading}</span>
+              {decisions.length > 1 && answered > 0 && (
+                <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
+                  {answered}/{decisions.length}
+                </span>
+              )}
             </CollapsibleTrigger>
             {dismiss}
           </div>
@@ -355,7 +370,7 @@ export function PromptCoachGuide({
               advice={state.advice}
               draftTarget={state.draftTarget}
               applied={state.applied}
-              edit={state.edit}
+              applyEdit={state.applyEdit}
             />
           </CollapsiblePanel>
         </Collapsible>

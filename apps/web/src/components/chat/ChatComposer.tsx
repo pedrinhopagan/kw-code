@@ -487,6 +487,7 @@ export interface ChatComposerHandle {
     end: number,
     replacement: string,
     mapOffset?: (offset: number) => number,
+    flashRange?: { start: number; end: number },
   ) => boolean;
   // #endregion kw:prompt-coach
   insertTextAtEnd: (
@@ -2324,6 +2325,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       expectedText?: string;
       expandedCursorAfterReplace?: number;
       selectionAfterReplace?: { start: number; end: number };
+      // #region kw:prompt-coach
+      flashRange?: { start: number; end: number };
+      // #endregion kw:prompt-coach
       focusEditorAfterReplace?: boolean;
       citationComment?: {
         start: number;
@@ -2358,6 +2362,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       selection?.start ??
       expandCollapsedComposerCursor(next.text, nextCursor, isLiteralPendingAnswer);
     if (selection) composerEditorRef.current?.requestSelectionRange(next.text, selection);
+    // #region kw:prompt-coach
+    if (options?.flashRange) {
+      composerEditorRef.current?.requestEditFlash?.(next.text, options.flashRange);
+    }
+    // #endregion kw:prompt-coach
     if (options?.citationComment) {
       composerEditorRef.current?.requestCitationComment({
         previousValue: currentText,
@@ -4830,11 +4839,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         countPreparingComposerImages(attachmentTargetKey) > 0 ||
         pendingDraftWork.has(attachmentTargetKey),
       // #region kw:prompt-coach
-      editPrompt: (prompt, start, end, replacement, mapOffset) => {
+      editPrompt: (prompt, start, end, replacement, mapOffset, flashRange) => {
         if (!canInsertComposerText || promptRef.current !== prompt) return false;
         const selection = mapOffset && composerEditorRef.current?.readSelectionRange();
         return applyPromptReplacementStable(start, end, replacement, {
           focusEditorAfterReplace: false,
+          ...(flashRange ? { flashRange } : {}),
           ...(selection &&
             mapOffset && {
               selectionAfterReplace: {

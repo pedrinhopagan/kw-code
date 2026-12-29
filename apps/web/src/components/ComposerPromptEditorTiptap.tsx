@@ -161,6 +161,10 @@ import type { AssistantCitationSpeechTarget } from "./chat/AssistantCitationComm
 // #region kw:imports
 import { parseComposerProjectLink } from "@t3tools/shared/composerTrigger";
 import { ProjectMentionChip } from "~/kw/project-mentions/ProjectMentionChip";
+import {
+  ComposerCoachEditFlashExtension,
+  flashComposerMarkdownRange,
+} from "~/kw/prompt-coach/composerEditFlash";
 // #endregion kw:imports
 import { HiddenThreadContext } from "./chat/backgroundThread";
 import {
@@ -220,6 +224,9 @@ export interface ComposerPromptEditorHandle {
   /** Skips the wait when `draftKey` is given and the editor shows another draft. */
   waitForComposition: (signal: AbortSignal, draftKey?: string) => Promise<void> | undefined;
   requestSelectionRange: (value: string, range: { start: number; end: number }) => void;
+  // #region kw:prompt-coach
+  requestEditFlash?: (value: string, range: { start: number; end: number }) => void;
+  // #endregion kw:prompt-coach
   requestCitationComment: (request: ComposerCitationCommentRequest) => void;
   readSnapshot: () => {
     value: string;
@@ -1396,6 +1403,9 @@ function createComposerExtensions(richText: boolean) {
     ComposerCitationExtension,
     ComposerContextReferenceExtension,
     ComposerChipSelectionExtension,
+    // #region kw:prompt-coach
+    ComposerCoachEditFlashExtension,
+    // #endregion kw:prompt-coach
     ComposerImeSelectAll,
     ...(richText
       ? [
@@ -1559,6 +1569,9 @@ function ComposerPromptEditorTiptapInner(
   const isApplyingControlledUpdateRef = useRef(false);
   const hasAppliedControlledSelectionRef = useRef(false);
   const requestedRangeRef = useRef<{ value: string; start: number; end: number } | null>(null);
+  // #region kw:prompt-coach
+  const requestedFlashRef = useRef<{ value: string; start: number; end: number } | null>(null);
+  // #endregion kw:prompt-coach
   const compositionWaits = useRef(new Set<() => void>());
   const citationRequestRef = useRef<ComposerCitationCommentRequest | null>(null);
   const [openCitation, setOpenCitation] = useState<OpenCitationComment | null>(null);
@@ -2501,6 +2514,13 @@ function ComposerPromptEditorTiptapInner(
       !draftChanged && citationRequestRef.current?.value === value
         ? citationRequestRef.current
         : null;
+    // #region kw:prompt-coach
+    const pendingFlash =
+      !draftChanged && requestedFlashRef.current?.value === value
+        ? requestedFlashRef.current
+        : null;
+    requestedFlashRef.current = null;
+    // #endregion kw:prompt-coach
     if (draftChanged) {
       const localSetAside = draftSetAsideRef.current;
       draftSetAsideRef.current = null;
@@ -2572,6 +2592,11 @@ function ComposerPromptEditorTiptapInner(
         if (!editor.isDestroyed) revealCaretInEditor(editor);
       });
     }
+    // #region kw:prompt-coach
+    if (pendingFlash) {
+      flashComposerMarkdownRange(editor, value, pendingFlash);
+    }
+    // #endregion kw:prompt-coach
     if (pendingCitation) {
       citationRequestRef.current = null;
       const target = map.runs.find(
@@ -2779,6 +2804,11 @@ function ComposerPromptEditorTiptapInner(
       requestSelectionRange: (value, range) => {
         requestedRangeRef.current = { value, ...range };
       },
+      // #region kw:prompt-coach
+      requestEditFlash: (value, range) => {
+        requestedFlashRef.current = { value, ...range };
+      },
+      // #endregion kw:prompt-coach
       requestCitationComment: (request) => {
         citationRequestRef.current = request;
         if (!editor) return;

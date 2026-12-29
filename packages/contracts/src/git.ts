@@ -467,10 +467,14 @@ export type PromptCoachInput = typeof PromptCoachInput.Type;
 const CoachSkill = Schema.Struct({ name: Schema.String, reason: Schema.String });
 const CoachTerms = Schema.Array(Schema.Struct({ written: Schema.String, better: Schema.String }));
 const CoachOption = Schema.Struct({ label: Schema.String, text: Schema.String });
-export const PromptCoachReading = Schema.Struct({
+export const PromptCoachDecision = Schema.Struct({
   question: Schema.String,
   target: Schema.String,
   options: Schema.Array(CoachOption),
+});
+export type PromptCoachDecision = typeof PromptCoachDecision.Type;
+export const PromptCoachReading = Schema.Struct({
+  decisions: Schema.Array(PromptCoachDecision),
   skill: Schema.NullOr(CoachSkill),
   terms: CoachTerms,
 });
@@ -486,6 +490,7 @@ export const PromptCoachAdvice = Schema.Struct({
     }),
   ),
   goal: Schema.String,
+  decisions: Schema.optionalKey(Schema.Array(PromptCoachDecision)),
   choice: Schema.optionalKey(
     Schema.Struct({
       target: Schema.String,

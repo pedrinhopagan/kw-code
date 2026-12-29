@@ -1,6 +1,7 @@
 // #region kw:prompt-coach
 import {
   type PromptCoachAdvice,
+  type PromptCoachDecision,
   type PromptCoachInput,
   TextGenerationError,
 } from "@t3tools/contracts/git";
@@ -174,28 +175,51 @@ export const coachPrompt = Effect.fn("PromptCoach.coach")(function* (
     prompt: buildPromptCoachPrompt(attachments, input),
     modelSelection,
   });
-  const question = advice.question.trim();
-  const target = advice.target.trim();
-  const options = advice.options
-    .map(({ label, text }) => ({ label: label.trim(), text: text.trim() }))
-    .filter(
-      ({ label, text }) =>
-        label &&
-        label.length <= 48 &&
-        text &&
-        text !== target &&
-        !/[\r\n]|t3-context:/.test(label + text),
-    );
-  const start = input.prompt.indexOf(target);
-  const choice =
-    question &&
-    options.length >= 2 &&
-    options.length <= 3 &&
-    new Set(options.map(({ label }) => label.toLowerCase())).size === options.length &&
-    new Set(options.map(({ text }) => text)).size === options.length &&
-    (!target || (start >= 0 && start === input.prompt.lastIndexOf(target)))
-      ? { target, options }
-      : null;
+  const decisions: PromptCoachDecision[] = [];
+  const usedTargets: Array<{ start: number; end: number }> = [];
+  const seenQuestions = new Set<string>();
+  for (const item of advice.decisions) {
+    if (decisions.length >= 4) break;
+    const question = item.question.trim();
+    if (!question || seenQuestions.has(question.toLowerCase())) continue;
+    seenQuestions.add(question.toLowerCase());
+    const rawTarget = item.target.trim();
+    const seenLabels = new Set<string>();
+    const seenTexts = new Set<string>();
+    const options = item.options
+      .map(({ label, text }) => ({ label: label.trim(), text: text.trim() }))
+      .filter(({ label, text }) => {
+        if (
+          !label ||
+          label.length > 56 ||
+          !text ||
+          text === rawTarget ||
+          /[\r\n]|t3-context:/.test(label + text)
+        )
+          return false;
+        const labelKey = label.toLowerCase();
+        if (seenLabels.has(labelKey) || seenTexts.has(text)) return false;
+        seenLabels.add(labelKey);
+        seenTexts.add(text);
+        return true;
+      })
+      .slice(0, 4);
+    const start = rawTarget ? input.prompt.indexOf(rawTarget) : -1;
+    const end = start + rawTarget.length;
+    const targetUnique =
+      !rawTarget || (start >= 0 && start === input.prompt.lastIndexOf(rawTarget));
+    const targetFree =
+      !rawTarget || usedTargets.every((range) => end <= range.start || start >= range.end);
+    const hasValidChoice = options.length >= 2 && targetUnique && targetFree;
+    if (hasValidChoice && rawTarget) {
+      usedTargets.push({ start, end });
+    }
+    decisions.push({
+      question,
+      target: hasValidChoice ? rawTarget : "",
+      options: hasValidChoice ? options : [],
+    });
+  }
   const terms = advice.terms
     .map(({ written, better }) => ({ written: written.trim(), better: better.trim() }))
     .filter(
@@ -218,19 +242,16 @@ export const coachPrompt = Effect.fn("PromptCoach.coach")(function* (
       : [];
   return {
     ...(usage ? { usage } : {}),
-    goal: choice ? question : "",
-    ...(choice ? { choice } : {}),
-    questions: question && !choice ? [question] : [],
+    goal: decisions[0]?.question ?? "",
+    ...(decisions.length ? { decisions } : {}),
+    questions: [],
     tips: [],
     skills,
     terms: terms.filter(({ written }) => {
       const at = input.prompt.indexOf(written);
       const end = at + written.length;
-      return (
-        !choice?.target ||
-        at >= start + target.length ||
-        end <= start ||
-        (at >= start && end <= start + target.length)
+      return usedTargets.every(
+        (range) => at >= range.end || end <= range.start || (at >= range.start && end <= range.end),
       );
     }),
   } satisfies PromptCoachAdvice;

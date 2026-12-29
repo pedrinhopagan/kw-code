@@ -141,7 +141,7 @@ export function ThreadDetailsPromptCoach({
           <DialogHeader>
             <DialogTitle>{gt`Instruções do instrutor`}</DialogTitle>
             <DialogDescription>
-              {gt`O Alt+R corrige a escrita. Se houver duas interpretações, clique para escolher uma. Outro clique troca ou desfaz a escolha. Estas instruções valem para todo o ambiente.`}
+              {gt`O Alt+R analisa o prompt inteiro, corrige a escrita e faz perguntas sobre o que faltou definir. Clique em uma opção ou escreva sua resposta para atualizar o rascunho; outro clique troca ou desfaz. Estas instruções valem para todo o ambiente.`}
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>
