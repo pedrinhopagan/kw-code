@@ -63,8 +63,49 @@ class T3KeyboardCommandsView(
     keyCapture = KeyCaptureCallback(current, ::handleKeyEvent).also { window.callback = it }
   }
 
+  // #region kw:ctrl-thread-picker
+  private var pickingThread = false
+
+  private fun endThreadPicker(commit: Boolean) {
+    if (!pickingThread) return
+    pickingThread = false
+    val command = if (commit) "pickerRelease" else "pickerCancel"
+    onCommand(mapOf("command" to command))
+  }
+
+  private fun handleThreadPicker(event: KeyEvent): Boolean {
+    val ctrl = event.keyCode == KeyEvent.KEYCODE_CTRL_LEFT || event.keyCode == KeyEvent.KEYCODE_CTRL_RIGHT
+    if (event.action == KeyEvent.ACTION_UP && ctrl) endThreadPicker(!event.isCanceled)
+    if (event.action != KeyEvent.ACTION_DOWN) return false
+    if (ctrl && !event.isShiftPressed && !event.isAltPressed && !event.isMetaPressed) {
+      if (!pickingThread && event.repeatCount == 0 && enabledCommands.contains("pickerHold")) {
+        pickingThread = true
+        val command = "pickerHold"
+        onCommand(mapOf("command" to command))
+      }
+      return false
+    }
+    if (!pickingThread) return false
+    if (event.keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || event.keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT) return false
+    val command = if (!event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) null else when (event.keyCode) {
+      KeyEvent.KEYCODE_DPAD_UP -> if (event.isShiftPressed) "pickerGroupUp" else "pickerUp"
+      KeyEvent.KEYCODE_DPAD_DOWN -> if (event.isShiftPressed) "pickerGroupDown" else "pickerDown"
+      else -> null
+    }
+    if (command == null) {
+      endThreadPicker(false)
+      return event.keyCode == KeyEvent.KEYCODE_ESCAPE
+    }
+    onCommand(mapOf("command" to command))
+    return true
+  }
+  // #endregion kw:ctrl-thread-picker
+
   private fun handleKeyEvent(event: KeyEvent): Boolean {
     jumpModifier.onKeyEvent(event)
+    // #region kw:ctrl-thread-picker
+    if (handleThreadPicker(event)) return true
+    // #endregion kw:ctrl-thread-picker
     val command = commandFor(event)?.takeIf { enabledCommands.contains(it) } ?: return false
     onCommand(mapOf("command" to command))
     return true
@@ -75,6 +116,9 @@ class T3KeyboardCommandsView(
     if (hasWindowFocus) installKeyCapture()
     // A release while another window has focus never arrives.
     if (!hasWindowFocus) jumpModifier.release()
+    // #region kw:ctrl-thread-picker
+    if (!hasWindowFocus) endThreadPicker(false)
+    // #endregion kw:ctrl-thread-picker
   }
 
   private fun commandFor(event: KeyEvent): String? {

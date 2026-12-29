@@ -1,3 +1,13 @@
+// #region kw:ctrl-thread-picker
+import {
+  createThreadPicker,
+  isThreadPickerCommand,
+} from "@t3tools/client-runtime/state/thread-list";
+import { useState } from "react";
+import { openAppLink } from "../../navigation/rootNavigation.ts";
+import { appAtomRegistry } from "../../state/registry.ts";
+import { threadPickerAtom } from "./ThreadPickerOverlay.tsx";
+// #endregion kw:ctrl-thread-picker
 import { useAtomValue } from "@effect/atom-react";
 import { resolveThreadReferenceCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import * as Atom from "effect/reactivity/Atom";
@@ -47,6 +57,9 @@ export function HardwareKeyboardCommandProvider() {
   const paletteOpen = useAtomValue(commandPaletteOpenAtom);
   const activeRoute = useAtomValue(activeNavigationRouteAtom);
   const activeThreadRef = activeRoute.threadRef;
+  // #region kw:ctrl-thread-picker
+  const [picker] = useState(createThreadPicker);
+  // #endregion kw:ctrl-thread-picker
   const activeThread = useAtomValue(
     activeThreadRef ? environmentThreadShells.threadShellAtom(activeThreadRef) : NO_THREAD,
   );
@@ -91,6 +104,10 @@ export function HardwareKeyboardCommandProvider() {
       for (const cmd of commands) {
         if (cmd.startsWith("thread.jump.")) commands.delete(cmd);
       }
+      // #region kw:ctrl-thread-picker
+    } else {
+      commands.add("pickerHold");
+      // #endregion kw:ctrl-thread-picker
     }
     if (canGoBackInActiveStack()) commands.add("back");
     if (canToggleActiveSidebar()) commands.add("toggleSidebar");
@@ -108,6 +125,19 @@ export function HardwareKeyboardCommandProvider() {
 
   const onCommand = useCallback(
     (command: HardwareKeyboardCommand) => {
+      // #region kw:ctrl-thread-picker
+      if (isThreadPickerCommand(command)) {
+        const ref = picker.handleMobile(
+          command,
+          activeThread,
+          () => appAtomRegistry.get(environmentThreadShells.liveNavigationThreadShellsAtom),
+          new Date().toISOString(),
+          (view) => appAtomRegistry.set(threadPickerAtom, view),
+        );
+        if (ref) openAppLink({ kind: "thread", ...ref });
+        return;
+      }
+      // #endregion kw:ctrl-thread-picker
       if (command === "threadJumpHold" || command === "threadJumpRelease") {
         threadJumpHints.setModifierHeld(command === "threadJumpHold");
         return;
@@ -164,7 +194,9 @@ export function HardwareKeyboardCommandProvider() {
         openTabDetail("Chats", "ThreadReview", activeThreadRef);
       }
     },
-    [activeRoute.name, activeThreadRef, copyTarget],
+    // #region kw:ctrl-thread-picker
+    [activeRoute.name, activeThreadRef, copyTarget, picker, activeThread],
+    // #endregion kw:ctrl-thread-picker
   );
 
   useEffect(() => {
@@ -178,7 +210,16 @@ export function HardwareKeyboardCommandProvider() {
     });
   }, [enabledCommands, onCommand]);
 
-  useEffect(() => () => setHardwareKeyboardCommands([], undefined), []);
+  // #region kw:ctrl-thread-picker
+  useEffect(
+    () => () => {
+      picker.cancel();
+      appAtomRegistry.set(threadPickerAtom, null);
+      setHardwareKeyboardCommands([], undefined);
+    },
+    [picker],
+  );
+  // #endregion kw:ctrl-thread-picker
 
   return null;
 }

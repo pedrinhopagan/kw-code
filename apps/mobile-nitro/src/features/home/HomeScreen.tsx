@@ -1,3 +1,6 @@
+// #region kw:ctrl-thread-picker
+import { ThreadPickerOverlay } from "../keyboard/ThreadPickerOverlay.tsx";
+// #endregion kw:ctrl-thread-picker
 import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
 import { foldSearchText } from "@t3tools/shared/path";
 import { useAtomValue } from "@effect/atom-react";
@@ -1960,6 +1963,9 @@ function ChatsContent() {
           }
         />
       )}
+      {/* #region kw:ctrl-thread-picker */}
+      {focused ? <ThreadPickerOverlay home /> : null}
+      {/* #endregion kw:ctrl-thread-picker */}
     </View>
   );
 }

@@ -246,6 +246,7 @@ import { createSidebarListMotion } from "./Sidebar.motion";
 import { createSidebarShiftGuard } from "./Sidebar.shiftGuard";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "./Sidebar.snooze";
 // #region kw:imports
+import { ThreadPicker } from "~/kw/ctrl-thread-picker/ThreadPicker";
 import {
   clusterRowsByProject,
   clusteredProjects,
@@ -3996,6 +3997,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   return (
     <SidebarFolderDrop>
+      {/* #region kw:ctrl-thread-picker */}
+      <ThreadPicker
+        current={newThreadContext.activeThread}
+        rows={sidebarListItems}
+        pinnedThreads={pinnedThreads}
+        activeThreads={activeThreads}
+        workingThreads={workingThreads}
+        snoozedThreads={snoozedThreads}
+        settledThreads={settledThreads}
+        projectTitle={searchProjectTitleOf}
+        onNavigate={(ref) => {
+          if (sectionByThreadKey.has(scopedThreadKey(ref))) void navigateToThread(ref);
+        }}
+      />
+      {/* #endregion kw:ctrl-thread-picker */}
       <SidebarChromeHeader isElectron={isElectron} />
       <SidebarContent
         ref={sidebarContentRef}

@@ -1,3 +1,15 @@
+// #region kw:ctrl-thread-picker
+import {
+  createThreadPicker,
+  isThreadPickerCommand,
+  type ThreadPickerView,
+} from "@t3tools/client-runtime/state/thread-list";
+import { View } from "react-native";
+import { AppText } from "../../components/ui/AppText";
+import { useBarInset } from "../../components/ui/useBarInset";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { environmentThreadShells } from "../../state/threads";
+// #endregion kw:ctrl-thread-picker
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { msg, useMessages } from "gt-react-native";
 import { Platform } from "react-native";
@@ -58,6 +70,17 @@ export function HardwareKeyboardCommandProvider({
   const messages = useMessages();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const closePalette = useCallback(() => setPaletteOpen(false), []);
+  // #region kw:ctrl-thread-picker
+  const [picker] = useState(createThreadPicker);
+  const [selection, showSelection] = useState<ThreadPickerView | null>(null);
+  const pickerTop = useBarInset() + 8;
+  const pickerLabels = {
+    idle: msg({ context: "agent status" })`Idle`,
+    working: msg({ context: "thread list section" })`Working`,
+    snoozed: msg({ context: "thread list section" })`Snoozed`,
+    settled: msg({ context: "thread list section" })`Settled`,
+  };
+  // #endregion kw:ctrl-thread-picker
   const activeThreadRef = useMemo(() => parseActiveThreadPath(pathname), [pathname]);
   // Quiet, so a streaming thread does not rebuild the copy target, `onCommand` and the palette.
   const activeThread = useQuietThreadShell(activeThreadRef);
@@ -100,11 +123,16 @@ export function HardwareKeyboardCommandProvider({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the copy feedback timer on unmount
   useEffect(
     () => () => {
+      // #region kw:ctrl-thread-picker
+      picker.cancel();
+      // #endregion kw:ctrl-thread-picker
       if (copyFeedbackTimerRef.current !== null) {
         clearTimeout(copyFeedbackTimerRef.current);
       }
     },
-    [],
+    // #region kw:ctrl-thread-picker
+    [picker],
+    // #endregion kw:ctrl-thread-picker
   );
   const registeredCommands = useSyncExternalStore(
     subscribeToHardwareKeyboardCommandRegistrations,
@@ -120,6 +148,13 @@ export function HardwareKeyboardCommandProvider({
         if (command.startsWith("thread.jump.")) commands.delete(command);
       }
     }
+    // #region kw:ctrl-thread-picker
+    if (
+      !paletteOpen &&
+      (pathname === "/" || (pathname.startsWith("/threads/") && pathname.split("/").length === 4))
+    )
+      commands.add("pickerHold");
+    // #endregion kw:ctrl-thread-picker
     if (pathname !== "/" || navigation.canGoBack()) commands.add("back");
     if (activeThreadRef !== null) {
       commands.add("files");
@@ -129,10 +164,25 @@ export function HardwareKeyboardCommandProvider({
       if (pathname.split("/")[4] !== "terminal") commands.add("copyThreadReference");
     }
     return [...commands];
-  }, [activeThreadRef, pathname, registeredCommands, navigation]);
+    // #region kw:ctrl-thread-picker
+  }, [activeThreadRef, pathname, registeredCommands, navigation, paletteOpen]);
+  // #endregion kw:ctrl-thread-picker
 
   const onCommand = useCallback(
     (command: HardwareKeyboardCommand) => {
+      // #region kw:ctrl-thread-picker
+      if (isThreadPickerCommand(command)) {
+        const ref = picker.handleMobile(
+          command,
+          activeThread,
+          () => appAtomRegistry.get(environmentThreadShells.liveNavigationThreadShellsAtom),
+          new Date().toISOString(),
+          showSelection,
+        );
+        if (ref) navigation.dispatch(selectWorkspaceDetail({ name: "Thread", params: ref }));
+        return;
+      }
+      // #endregion kw:ctrl-thread-picker
       if (command === "threadJumpHold" || command === "threadJumpRelease") {
         threadJumpHints.setModifierHeld(command === "threadJumpHold");
         return;
@@ -196,7 +246,9 @@ export function HardwareKeyboardCommandProvider({
         navigation.navigate("ThreadReview", thread);
       }
     },
-    [messages, copyTarget, navigation, pathname, showCopyFeedback],
+    // #region kw:ctrl-thread-picker
+    [messages, copyTarget, navigation, pathname, showCopyFeedback, picker, activeThread],
+    // #endregion kw:ctrl-thread-picker
   );
 
   const palette = useMemo(
@@ -213,6 +265,24 @@ export function HardwareKeyboardCommandProvider({
         {children}
       </T3KeyboardCommands>
       <GitActionProgressOverlay progress={copyFeedback} onDismiss={dismissCopyFeedback} />
+      {/* #region kw:ctrl-thread-picker */}
+      {selection && (
+        <View
+          pointerEvents="none"
+          accessibilityLiveRegion="polite"
+          className="absolute inset-x-4 z-[101] gap-1 rounded-2xl border border-border bg-card-alt p-4"
+          style={{ top: pickerTop }}
+        >
+          <AppText className="text-xs font-medium text-muted-foreground">
+            {messages(pickerLabels[selection.group.status])} · {selection.index + 1} /{" "}
+            {selection.group.threads.length}
+          </AppText>
+          <AppText className="text-base font-semibold" numberOfLines={2}>
+            {selection.thread.title}
+          </AppText>
+        </View>
+      )}
+      {/* #endregion kw:ctrl-thread-picker */}
     </CommandPaletteContext>
   );
 }

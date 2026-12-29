@@ -1625,8 +1625,49 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
 
     private var jumpModifierReported = false
 
+    // #region kw:ctrl-thread-picker
+    private var pickingThread = false
+
+    private fun endThreadPicker(commit: Boolean) {
+      if (!pickingThread) return
+      pickingThread = false
+      val command = if (commit) "pickerRelease" else "pickerCancel"
+      hardwareCommandCallback?.callAndForget(command)
+    }
+
+    private fun handleThreadPicker(event: KeyEvent): Boolean {
+      val ctrl = event.keyCode == KeyEvent.KEYCODE_CTRL_LEFT || event.keyCode == KeyEvent.KEYCODE_CTRL_RIGHT
+      if (event.action == KeyEvent.ACTION_UP && ctrl) endThreadPicker(!event.isCanceled)
+      if (event.action != KeyEvent.ACTION_DOWN) return false
+      if (ctrl && !event.isShiftPressed && !event.isAltPressed && !event.isMetaPressed) {
+        if (!pickingThread && event.repeatCount == 0 && enabledHardwareCommands.contains("pickerHold")) {
+          pickingThread = true
+          val command = "pickerHold"
+          hardwareCommandCallback?.callAndForget(command)
+        }
+        return false
+      }
+      if (!pickingThread) return false
+      if (event.keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || event.keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT) return false
+      val command = if (!event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) null else when (event.keyCode) {
+        KeyEvent.KEYCODE_DPAD_UP -> if (event.isShiftPressed) "pickerGroupUp" else "pickerUp"
+        KeyEvent.KEYCODE_DPAD_DOWN -> if (event.isShiftPressed) "pickerGroupDown" else "pickerDown"
+        else -> null
+      }
+      if (command == null) {
+        endThreadPicker(false)
+        return event.keyCode == KeyEvent.KEYCODE_ESCAPE
+      }
+      hardwareCommandCallback?.callAndForget(command)
+      return true
+    }
+    // #endregion kw:ctrl-thread-picker
+
     fun handleHardwareKeyEvent(event: KeyEvent): Boolean {
       trackJumpModifier(event)
+      // #region kw:ctrl-thread-picker
+      if (handleThreadPicker(event)) return true
+      // #endregion kw:ctrl-thread-picker
       if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return false
       val callback = hardwareCommandCallback ?: return false
       if (enabledHardwareCommands.isEmpty()) return false
@@ -1656,12 +1697,21 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
         event.action == KeyEvent.ACTION_DOWN &&
           modifierAlone &&
           event.keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> {}
-        event.action == KeyEvent.ACTION_DOWN || modifierKey -> releaseJumpModifier()
+        // #region kw:ctrl-thread-picker
+        event.action == KeyEvent.ACTION_DOWN || modifierKey -> releaseJumpHints()
+        // #endregion kw:ctrl-thread-picker
       }
     }
 
     /** For a lost window focus, where the modifier's release never arrives. */
     fun releaseJumpModifier() {
+      // #region kw:ctrl-thread-picker
+      endThreadPicker(false)
+      releaseJumpHints()
+    }
+
+    private fun releaseJumpHints() {
+      // #endregion kw:ctrl-thread-picker
       if (!jumpModifierReported) return
       jumpModifierReported = false
       hardwareCommandCallback?.callAndForget("threadJumpRelease")

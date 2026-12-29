@@ -95,11 +95,17 @@ public final class T3KeyboardCommandsView: ExpoView {
 
   public required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
-    if UIDevice.current.userInterfaceIdiom == .pad {
-      jumpModifierMonitor = T3JumpModifierMonitor { [weak self] held in
-        self?.jumpModifierChanged(held)
-      }
+    // #region kw:ctrl-thread-picker
+    jumpModifierMonitor = T3JumpModifierMonitor { [weak self] held in
+      if UIDevice.current.userInterfaceIdiom == .pad { self?.jumpModifierChanged(held) }
     }
+    jumpModifierMonitor?.onPicker = { [weak self] command in
+      guard let self, self.window != nil,
+        command != "pickerHold" || self.enabledCommands.contains(command) else { return false }
+      self.emit(command)
+      return true
+    }
+    // #endregion kw:ctrl-thread-picker
     inputAssistantItem.leadingBarButtonGroups = []
     inputAssistantItem.trailingBarButtonGroups = []
     NotificationCenter.default.addObserver(
@@ -226,12 +232,58 @@ final class T3JumpModifierMonitor {
       forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
     ) { [weak self] _ in
       self?.set(false)
+      // #region kw:ctrl-thread-picker
+      self?.endPicker(commit: false)
+      // #endregion kw:ctrl-thread-picker
     }
   }
 
   deinit {
     if let observer { NotificationCenter.default.removeObserver(observer) }
   }
+
+  // #region kw:ctrl-thread-picker
+  var onPicker: ((String) -> Bool)?
+  private var pickingThread = false
+
+  private func endPicker(commit: Bool) {
+    guard pickingThread else { return }
+    pickingThread = false
+    _ = onPicker?(commit ? "pickerRelease" : "pickerCancel")
+  }
+
+  fileprivate static func handlePicker(_ event: UIPressesEvent) -> Bool {
+    for monitor in monitors.allObjects where monitor.handlePicker(event) { return true }
+    return false
+  }
+
+  private func handlePicker(_ event: UIPressesEvent) -> Bool {
+    for press in event.allPresses {
+      guard let key = press.key else { continue }
+      let code = key.keyCode
+      if code == .keyboardLeftControl || code == .keyboardRightControl {
+        if press.phase == .began && !pickingThread &&
+          key.modifierFlags.subtracting([.control, .alphaShift, .numericPad]).isEmpty {
+          pickingThread = onPicker?("pickerHold") == true
+        } else if press.phase == .ended || press.phase == .cancelled {
+          endPicker(commit: press.phase == .ended)
+        }
+        continue
+      }
+      guard pickingThread, press.phase == .began,
+        code != .keyboardLeftShift, code != .keyboardRightShift else { continue }
+      let shift = key.modifierFlags.contains(.shift)
+      switch code {
+      case .keyboardUpArrow: return onPicker?(shift ? "pickerGroupUp" : "pickerUp") == true
+      case .keyboardDownArrow: return onPicker?(shift ? "pickerGroupDown" : "pickerDown") == true
+      default:
+        endPicker(commit: false)
+        return code == .keyboardEscape
+      }
+    }
+    return false
+  }
+  // #endregion kw:ctrl-thread-picker
 
   fileprivate static func observe(_ event: UIPressesEvent) {
     for monitor in monitors.allObjects { monitor.observe(event) }
@@ -267,6 +319,9 @@ final class T3JumpModifierMonitor {
 extension UIApplication {
   /// Swapped with `sendEvent(_:)`, so this call runs the original.
   @objc fileprivate func t3JumpModifierSendEvent(_ event: UIEvent) {
+    // #region kw:ctrl-thread-picker
+    if let presses = event as? UIPressesEvent, T3JumpModifierMonitor.handlePicker(presses) { return }
+    // #endregion kw:ctrl-thread-picker
     t3JumpModifierSendEvent(event)
     if let presses = event as? UIPressesEvent { T3JumpModifierMonitor.observe(presses) }
   }

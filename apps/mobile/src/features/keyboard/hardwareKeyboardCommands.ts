@@ -1,3 +1,6 @@
+// #region kw:ctrl-thread-picker
+import type { ThreadPickerCommand } from "@t3tools/client-runtime/state/thread-list";
+// #endregion kw:ctrl-thread-picker
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ThreadJumpKeybindingCommand } from "@t3tools/contracts/keybindings";
 import { use, useEffect } from "react";
@@ -5,6 +8,9 @@ import { use, useEffect } from "react";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 
 export type HardwareKeyboardCommand =
+  // #region kw:ctrl-thread-picker
+  | ThreadPickerCommand
+  // #endregion kw:ctrl-thread-picker
   | ThreadJumpKeybindingCommand
   | "commandPalette"
   | "paletteNext"

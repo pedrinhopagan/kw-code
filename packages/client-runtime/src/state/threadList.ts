@@ -7,6 +7,9 @@ import {
   type ThreadSearchSubject,
 } from "@t3tools/shared/paletteSearch";
 
+// #region kw:ctrl-thread-picker
+import { deadlineAfter, deadlineStore } from "../clock.ts";
+// #endregion kw:ctrl-thread-picker
 import { scopeThreadRef, scopedThreadKey } from "../environment/scoped.ts";
 import { threadKey as threadEntityKey } from "./entities.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
@@ -578,3 +581,158 @@ export function resolveOlderSettledScopes(input: {
 }
 
 export * from "./threadListLayout.ts";
+
+// #region kw:ctrl-thread-picker
+export type ThreadPickerCommand =
+  | "pickerHold"
+  | "pickerUp"
+  | "pickerDown"
+  | "pickerGroupUp"
+  | "pickerGroupDown"
+  | "pickerRelease"
+  | "pickerCancel";
+
+export function isThreadPickerCommand(command: string): command is ThreadPickerCommand {
+  return command.startsWith("picker");
+}
+
+export type ThreadPickerLists = Pick<
+  ThreadListPartition<EnvironmentThreadShell>,
+  "pinnedThreads" | "activeThreads" | "workingThreads" | "snoozedThreads" | "settledThreads"
+>;
+
+interface ThreadPickerGroup {
+  readonly status: "idle" | "working" | "snoozed" | "settled";
+  readonly threads: readonly EnvironmentThreadShell[];
+}
+
+function pickerGroups(lists: ThreadPickerLists): ThreadPickerGroup[] {
+  const idle: EnvironmentThreadShell[] = [];
+  const working: EnvironmentThreadShell[] = [];
+  for (const thread of [...lists.pinnedThreads, ...lists.activeThreads]) {
+    (isThreadWorking(thread) ? working : idle).push(thread);
+  }
+  return [
+    { status: "idle", threads: idle },
+    { status: "working", threads: [...working, ...lists.workingThreads] },
+    { status: "snoozed", threads: lists.snoozedThreads },
+    { status: "settled", threads: lists.settledThreads },
+  ];
+}
+
+export interface ThreadPickerView {
+  readonly groups: readonly ThreadPickerGroup[];
+  readonly group: ThreadPickerGroup;
+  readonly index: number;
+  readonly thread: EnvironmentThreadShell;
+}
+
+const pickerKey = (thread: EnvironmentThreadShell) =>
+  scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+
+export function createThreadPicker() {
+  let view: ThreadPickerView | null = null;
+  let stop: (() => void) | undefined;
+  let moved = false;
+
+  function cancel() {
+    stop?.();
+    stop = undefined;
+    view = null;
+    moved = false;
+  }
+
+  function handle(
+    command: ThreadPickerCommand,
+    input: {
+      current: EnvironmentThreadShell | null;
+      now: string;
+      read: () => ThreadPickerLists;
+      show: (view: ThreadPickerView | null) => void;
+    },
+  ) {
+    const open = () => {
+      stop?.();
+      stop = undefined;
+      const groups = pickerGroups(input.read());
+      const { current } = input;
+      if (current) {
+        const key = pickerKey(current);
+        for (const group of groups) {
+          const index = group.threads.findIndex((thread) => pickerKey(thread) === key);
+          if (index >= 0) return { groups, group, index, thread: group.threads[index]! };
+        }
+        const status = effectiveSnoozed(current, input)
+          ? "snoozed"
+          : current.settledOverride === "settled"
+            ? "settled"
+            : isThreadWorking(current)
+              ? "working"
+              : "idle";
+        const at = groups.findIndex((group) => group.status === status);
+        const group = {
+          status,
+          threads: [current, ...groups[at]!.threads],
+        } satisfies ThreadPickerGroup;
+        groups[at] = group;
+        return { groups, group, index: 0, thread: current };
+      }
+      const group = groups.find((candidate) => candidate.threads.length > 0);
+      return group ? { groups, group, index: 0, thread: group.threads[0]! } : null;
+    };
+
+    if (command === "pickerHold") {
+      if (!stop && !view) {
+        stop = deadlineStore(deadlineAfter(500)).subscribe(() => {
+          view = open();
+          if (view) input.show(view);
+        });
+      }
+      return;
+    }
+    if (command === "pickerRelease" || command === "pickerCancel") {
+      const target = command === "pickerRelease" && moved ? view?.thread : undefined;
+      if (view) input.show(null);
+      cancel();
+      if (target && (!input.current || pickerKey(target) !== pickerKey(input.current))) {
+        return scopeThreadRef(target.environmentId, target.id);
+      }
+      return;
+    }
+    if (stop) view = open();
+    if (!view) return;
+    const { groups } = view;
+    const delta = command === "pickerUp" || command === "pickerGroupUp" ? -1 : 1;
+    let group = view.group;
+    let index = view.index + delta;
+    if (command === "pickerGroupUp" || command === "pickerGroupDown" || !group.threads[index]) {
+      let next = groups.indexOf(group) + delta;
+      while (groups[next]?.threads.length === 0) next += delta;
+      group = groups[next] ?? group;
+      index = group === view.group ? view.index : delta === 1 ? 0 : group.threads.length - 1;
+    }
+    moved = true;
+    view = { groups, group, index, thread: group.threads[index]! };
+    input.show(view);
+  }
+
+  function handleMobile(
+    command: ThreadPickerCommand,
+    current: EnvironmentThreadShell | null,
+    readThreads: () => readonly EnvironmentThreadShell[],
+    now: string,
+    show: (view: ThreadPickerView | null) => void,
+  ) {
+    const ref = handle(command, {
+      current,
+      now,
+      read: () => partitionThreadList({ threads: readThreads(), now, workingShelfEnabled: true }),
+      show,
+    });
+    if (ref && readThreads().some((thread) => pickerKey(thread) === scopedThreadKey(ref)))
+      return ref;
+  }
+
+  return { handle, handleMobile, cancel, active: () => !!stop || !!view };
+}
+// #endregion kw:ctrl-thread-picker

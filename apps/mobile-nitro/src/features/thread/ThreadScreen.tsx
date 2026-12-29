@@ -1,3 +1,6 @@
+// #region kw:ctrl-thread-picker
+import { ThreadPickerOverlay } from "../keyboard/ThreadPickerOverlay.tsx";
+// #endregion kw:ctrl-thread-picker
 import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
 import { cutOffRun } from "@t3tools/client-runtime/state/thread-history-merge";
 import { hasPendingMergeBack } from "@t3tools/client-runtime/state/thread-workflows";
@@ -1454,6 +1457,9 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           contentSidesLeft={contentSides.left}
           contentSidesRight={contentSides.right}
         />
+        {/* #region kw:ctrl-thread-picker */}
+        {focused && inspectorPreview === undefined ? <ThreadPickerOverlay /> : null}
+        {/* #endregion kw:ctrl-thread-picker */}
         {inspectorPreview === undefined && serverBrowserEnabled ? (
           <ThreadBrowserFloat
             environmentId={environmentId}

@@ -1,3 +1,6 @@
+// #region kw:ctrl-thread-picker
+import type { ThreadPickerCommand } from "@t3tools/client-runtime/state/thread-list";
+// #endregion kw:ctrl-thread-picker
 import { createThreadJumpHints } from "@t3tools/client-runtime/thread-jump-hints";
 import {
   THREAD_JUMP_KEYBINDING_COMMANDS,
@@ -5,6 +8,9 @@ import {
 } from "@t3tools/contracts/keybindings";
 
 export type HardwareKeyboardCommand =
+  // #region kw:ctrl-thread-picker
+  | ThreadPickerCommand
+  // #endregion kw:ctrl-thread-picker
   | ThreadJumpKeybindingCommand
   | "commandPalette"
   | "paletteNext"
