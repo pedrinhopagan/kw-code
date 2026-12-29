@@ -25,8 +25,8 @@ import {
 import { Kbd } from "~/components/ui/kbd";
 import { Textarea } from "~/components/ui/textarea";
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "~/hooks/useSettings";
-import { getTextGenerationModelOptionsByInstance } from "~/modelSelection";
-import { providerInstanceEntriesFor } from "~/providerInstances";
+import { getCustomModelOptionsByInstance } from "~/modelSelection";
+import { isProviderInstancePickerReady, providerInstanceEntriesFor } from "~/providerInstances";
 import { serverEnvironment } from "~/state/server";
 
 import { PromptCoachHistoryButton } from "./PromptCoachHistoryButton";
@@ -45,9 +45,7 @@ export function ThreadDetailsPromptCoach({
   const save = useSaveEnvironmentSettings(environmentId);
   const providers = useAtomValue(serverEnvironment.providersValueAtom(environmentId));
   const entries = providerInstanceEntriesFor(providers ?? [], settings, null).filter(
-    (entry) =>
-      (entry.driverKind === "claudeAgent" || entry.driverKind === "codex") &&
-      entry.snapshot.supportsTextGeneration !== false,
+    isProviderInstancePickerReady,
   );
   const selection = settings.promptCoachModelSelection ?? DEFAULT_PROMPT_COACH_MODEL;
   const active = entries.find((entry) => entry.instanceId === selection.instanceId);
@@ -94,7 +92,7 @@ export function ThreadDetailsPromptCoach({
           model={selection.model}
           lockedProvider={null}
           instanceEntries={entries}
-          modelOptionsByInstance={getTextGenerationModelOptionsByInstance(
+          modelOptionsByInstance={getCustomModelOptionsByInstance(
             settings,
             entries.map((entry) => entry.snapshot),
             selection.instanceId,
