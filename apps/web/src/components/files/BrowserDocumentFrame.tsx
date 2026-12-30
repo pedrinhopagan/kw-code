@@ -1,3 +1,6 @@
+// #region kw:imports
+import { pagePreviewUrl } from "~/kw/thread-preview/html";
+// #endregion kw:imports
 import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@t3tools/contracts/assistantCitations";
 import { AssistantSelectionMenu } from "../chat/AssistantSelectionMenu";
 import {
@@ -195,6 +198,9 @@ export function BrowserDocumentFrame(props: {
   readonly pdfActions?: ReactNode;
 }) {
   const key = props.documentKey ?? props.src;
+  // #region kw:thread-preview
+  const pageSrc = props.threadRef && !props.pdf ? pagePreviewUrl(props.src) : props.src;
+  // #endregion kw:thread-preview
   return props.pdf ? (
     <PdfDocument
       key={props.documentId ?? key}
@@ -209,7 +215,9 @@ export function BrowserDocumentFrame(props: {
   ) : props.htmlRender ? (
     <HtmlRenderDocument
       key={key}
-      src={props.src}
+      // #region kw:thread-preview
+      src={pageSrc}
+      // #endregion kw:thread-preview
       title={props.title}
       threadRef={props.threadRef}
       className="min-h-0 flex-1"
@@ -219,7 +227,9 @@ export function BrowserDocumentFrame(props: {
     <FileDocument
       key={props.documentId ?? key}
       documentKey={key}
-      src={props.src}
+      // #region kw:thread-preview
+      src={pageSrc}
+      // #endregion kw:thread-preview
       title={props.title}
     />
   );
@@ -245,6 +255,10 @@ const showRevision =
 const FILE_DOCUMENT_SWAP_TIMEOUT_MS = 5_000;
 
 const savedScrolls = createPositionMemory<FilePreviewScroll>();
+
+// #region kw:thread-preview
+export { postMessageFrom };
+// #endregion kw:thread-preview
 
 const popoutPosters = new WeakMap<Window, (target: Window, message: unknown) => void>();
 

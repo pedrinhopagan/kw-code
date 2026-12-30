@@ -1,3 +1,6 @@
+// #region kw:thread-preview
+import "./escape.js";
+// #endregion kw:thread-preview
 import {
   FILE_PREVIEW_RESTORE_SCROLL_METHOD,
   FILE_PREVIEW_SCROLL_METHOD,

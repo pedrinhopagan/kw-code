@@ -1,4 +1,5 @@
 // #region kw:imports
+import { isHtmlDocument } from "~/kw/thread-preview/html";
 import { usePageExplorer } from "~/kw/thread-preview/usePageExplorer";
 // #endregion kw:imports
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -1716,7 +1717,10 @@ function FilePreviewPanelContent({
   // Everything preview-related keys off previewPath; a folder has no preview.
   const previewPath = isFolder ? null : relativePath;
   // #region kw:thread-preview
-  const pageExplorer = usePageExplorer(threadRef, isHtml);
+  const pageExplorer = usePageExplorer(
+    threadRef,
+    (attachment ? isHtmlDocument(attachment) : isHtml) && openInShortcutEnabled && !dialog,
+  );
   const [panelExplorerOpen, setExplorerOpen] = useState(() => !dialog && initialExplorerOpen());
   const explorerOpen = pageExplorer?.open ?? panelExplorerOpen;
   // #endregion kw:thread-preview
@@ -2032,7 +2036,12 @@ function FilePreviewPanelContent({
   const keptDocuments = attachment === undefined ? (keptDocumentPaths ?? []) : [];
   const showsKeptDocument = previewPath !== null && keptDocuments.includes(previewPath);
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+    // #region kw:thread-preview
+    <div
+      ref={pageExplorer?.ref}
+      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
+    >
+      {/* #endregion kw:thread-preview */}
       {showsHeader ? (
         <div className={FILE_SURFACE_SUBHEADER_CLASS} data-surface-subheader>
           <ScrollArea
