@@ -6,7 +6,7 @@ import type {
   PullRequestMergeability,
 } from "@t3tools/contracts/pullRequest";
 
-export type ThreadBranchBaseSource = "pr" | "default" | "fallback" | "manual";
+export type ThreadBranchBaseSource = "pr" | "dev" | "default" | "fallback" | "manual";
 
 export interface ResolvedThreadBranchBase {
   readonly baseBranch: string | null;
@@ -53,7 +53,7 @@ function stripKnownRemotePrefix(value: string, remoteNames: ReadonlyArray<string
   return null;
 }
 
-export function collectRemoteNames(refs: ReadonlyArray<VcsRef>): ReadonlyArray<string> {
+function collectRemoteNames(refs: ReadonlyArray<VcsRef>): ReadonlyArray<string> {
   const names = new Set<string>();
   for (const ref of refs) {
     if (ref.remoteName) {
@@ -63,7 +63,7 @@ export function collectRemoteNames(refs: ReadonlyArray<VcsRef>): ReadonlyArray<s
   return [...names];
 }
 
-export function normalizeBranchRefName(
+function normalizeBranchRefName(
   raw: string | null | undefined,
   remoteNames: ReadonlyArray<string> = [],
 ): string | null {
@@ -115,7 +115,7 @@ function formatUpstreamLabel(upstreamRef: string | undefined): string | null {
   return trimmed;
 }
 
-export function resolveDefaultBranchName(input: {
+function resolveDefaultBranchName(input: {
   readonly refs: ReadonlyArray<VcsRef>;
   readonly status: VcsStatusResult | null;
 }): string | null {
@@ -152,38 +152,22 @@ export function resolveThreadBranchBase(input: {
   );
   const prBase = normalizePullRequestBaseRef(input.prBaseRef);
 
-  if (prBase !== null) {
-    return {
-      baseBranch: prBase,
-      baseSource: "pr",
-      defaultBranch,
-      statusBaseBranch,
-      remoteNames,
-    };
-  }
-  if (defaultBranch !== null) {
-    return {
-      baseBranch: defaultBranch,
-      baseSource: "default",
-      defaultBranch,
-      statusBaseBranch,
-      remoteNames,
-    };
-  }
-  if (statusBaseBranch !== null) {
-    return {
-      baseBranch: statusBaseBranch,
-      baseSource: "fallback",
-      defaultBranch,
-      statusBaseBranch,
-      remoteNames,
-    };
-  }
+  const hasDev = input.refs.some((ref) => normalizeBranchRefName(ref.name, remoteNames) === "dev");
+  const baseBranch = prBase ?? (hasDev ? "dev" : (defaultBranch ?? statusBaseBranch));
   return {
-    baseBranch: null,
-    baseSource: null,
-    defaultBranch: null,
-    statusBaseBranch: null,
+    baseBranch,
+    baseSource:
+      prBase !== null
+        ? "pr"
+        : hasDev
+          ? "dev"
+          : defaultBranch !== null
+            ? "default"
+            : statusBaseBranch !== null
+              ? "fallback"
+              : null,
+    defaultBranch,
+    statusBaseBranch,
     remoteNames,
   };
 }
@@ -352,11 +336,7 @@ export function resolveBranchStateSummary(input: {
 }
 
 function baseCountsApply(base: ResolvedThreadBranchBase): boolean {
-  return (
-    (base.baseSource !== "pr" && base.baseSource !== "manual") ||
-    base.baseBranch === base.defaultBranch ||
-    base.baseBranch === base.statusBaseBranch
-  );
+  return base.baseBranch === base.defaultBranch || base.baseBranch === base.statusBaseBranch;
 }
 
 export function applyBaseOverride(
@@ -486,9 +466,13 @@ export function branchAgentEnv(
     T3_BRANCH_AGENT_BRANCH: request.branch,
     T3_BRANCH_AGENT_BASE: request.baseBranch,
     T3_BRANCH_AGENT_PR_URL: request.pullRequestUrl ?? "",
+    T3_BRANCH_AGENT_COMMIT_INSTANCE: request.models.commit.instanceId,
+    T3_BRANCH_AGENT_COMMIT_BIN: request.models.commit.binary,
     T3_BRANCH_AGENT_COMMIT_DRIVER: request.models.commit.driver,
     T3_BRANCH_AGENT_COMMIT_MODEL: request.models.commit.model,
     T3_BRANCH_AGENT_COMMIT_HOME: request.models.commit.home,
+    T3_BRANCH_AGENT_CONFLICT_INSTANCE: request.models.conflict.instanceId,
+    T3_BRANCH_AGENT_CONFLICT_BIN: request.models.conflict.binary,
     T3_BRANCH_AGENT_CONFLICT_DRIVER: request.models.conflict.driver,
     T3_BRANCH_AGENT_CONFLICT_MODEL: request.models.conflict.model,
     T3_BRANCH_AGENT_CONFLICT_HOME: request.models.conflict.home,

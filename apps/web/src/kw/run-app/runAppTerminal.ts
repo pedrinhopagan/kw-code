@@ -1,5 +1,6 @@
 import type { ProjectScript } from "@t3tools/contracts/project";
 
+import { PANEL_AGENT } from "../panelAgent";
 import { chunkEnvString, type RunAppMode } from "./runApp.logic";
 import type { RunAppModelRuntime } from "./runAppModels.logic";
 
@@ -29,7 +30,8 @@ Regras obrigatórias:
 }
 Na sua resposta final, inclua também o mesmo JSON e encerre.`;
 
-const RUN_APP_SHELL_SCRIPT = String.raw`cleanup_self() {
+const RUN_APP_SHELL_SCRIPT = String.raw`${PANEL_AGENT}
+cleanup_self() {
   if [ -n "$T3_RUN_APP_SELF" ]; then
     rm -f "$T3_RUN_APP_SELF" 2>/dev/null || true
   fi
@@ -134,8 +136,8 @@ fi
 cand_count=$T3_RUN_APP_CAND_COUNT
 [ -n "$cand_count" ] || cand_count=0
 if [ "$cand_count" -eq 0 ]; then
-  if [ -n "$T3_RUN_APP_SIMPLE_CMD" ]; then
-    printf '\033[33m! Nenhum modelo Claude/Codex ativo; rodando "%s" direto.\033[0m\n' "$simple_name"
+  if [ "$T3_RUN_APP_MODE" = auto ] && [ -n "$T3_RUN_APP_SIMPLE_CMD" ]; then
+    printf '\033[33m! Nenhum modelo ativo; rodando "%s" direto.\033[0m\n' "$simple_name"
     emit_step "Rodando $simple_name direto no terminal…"
     meta_json=$(python3 - "$T3_RUN_APP_SIMPLE_PATH" "$simple_name" <<'PY'
 import json, sys
@@ -146,7 +148,7 @@ PY
     cleanup_self
     exec sh -c "$T3_RUN_APP_SIMPLE_CMD"
   fi
-  emit_err_json "config" "Nenhuma conta Claude ou Codex ativa" "Selecione uma conta Claude ou Codex no seletor de modelo da seção Ambiente." ""
+  emit_err_json "config" "Nenhum provedor ativo" "Escolha uma conta e um modelo na seção Ambiente." ""
 fi
 
 work=$(mktemp -d)
@@ -155,6 +157,7 @@ log="$work/agent.log"
 attempts="$work/attempts.txt"
 export T3_RUN_APP_MANIFEST="$manifest"
 cleanup_work() { rm -rf "$work" 2>/dev/null || true; }
+trap 'cleanup_work; cleanup_self; exit 130' INT HUP TERM
 
 {
   read_chunks T3_RUN_APP_RULES
@@ -313,6 +316,7 @@ last_kind="manifest"
 last_headline="Falha ao preparar o ambiente"
 last_detail=""
 while [ "$ci" -lt "$cand_count" ]; do
+  eval "instance=\$T3_RUN_APP_CAND_"$ci"_INSTANCE"
   eval "driver=\$T3_RUN_APP_CAND_"$ci"_DRIVER"
   eval "model=\$T3_RUN_APP_CAND_"$ci"_MODEL"
   eval "home=\$T3_RUN_APP_CAND_"$ci"_HOME"
@@ -338,12 +342,15 @@ while [ "$ci" -lt "$cand_count" ]; do
     bin=$binary
     [ -n "$bin" ] || bin=codex
     (if [ -n "$home" ]; then export CODEX_HOME="$home"; fi; "$bin" exec --ephemeral --ignore-user-config -s danger-full-access -c service_tier=default -c model_reasoning_effort="$effort" -m "$model" -o "$work/reply.txt" - < "$work/prompt.md" > "$log" 2>&1) || run_status=$?
-  else
+  elif [ "$driver" = claudeAgent ]; then
     bin=$binary
     [ -n "$bin" ] || bin=claude
     (if [ -n "$home" ]; then export CLAUDE_CONFIG_DIR="$home"; fi; "$bin" -p --no-session-persistence --strict-mcp-config --setting-sources project --dangerously-skip-permissions --effort "$effort" --model "$model" < "$work/prompt.md" > "$work/reply.txt" 2> "$log") || run_status=$?
+  else
+    panel_agent scenario "$instance" "$model" < "$work/prompt.md" > "$work/reply.txt" 2> "$log" || run_status=$?
   fi
 
+  if [ "$run_status" -eq 130 ]; then cleanup_work; cleanup_self; exit 130; fi
   if [ "$run_status" -eq 0 ]; then
     if [ -s "$manifest" ] || extract_manifest_from_reply; then
       agent_ok=1
@@ -470,7 +477,7 @@ exec sh -c "$LAUNCH_CMD"
 `;
 
 export function runAppTerminalCommand(): string {
-  return String.raw`sh -c 'f=$(mktemp); i=0; n=$T3_RUN_APP_SCRIPT_COUNT; [ -n "$n" ] || n=0; while [ "$i" -lt "$n" ]; do eval "printf %s \"\$T3_RUN_APP_SCRIPT_$i\"" >> "$f"; i=$((i + 1)); done; export T3_RUN_APP_SELF="$f"; exec sh "$f"'`;
+  return String.raw`exec sh -c 'f=$(mktemp); i=0; n=$T3_RUN_APP_SCRIPT_COUNT; [ -n "$n" ] || n=0; while [ "$i" -lt "$n" ]; do eval "printf %s \"\$T3_RUN_APP_SCRIPT_$i\"" >> "$f"; i=$((i + 1)); done; export T3_RUN_APP_SELF="$f"; exec sh "$f"'`;
 }
 
 export function buildRunAppTerminalEnv(input: {
@@ -487,6 +494,7 @@ export function buildRunAppTerminalEnv(input: {
   };
   for (let index = 0; index < input.candidates.length; index += 1) {
     const candidate = input.candidates[index]!;
+    candidateEnv[`T3_RUN_APP_CAND_${index}_INSTANCE`] = candidate.instanceId;
     candidateEnv[`T3_RUN_APP_CAND_${index}_DRIVER`] = candidate.driver;
     candidateEnv[`T3_RUN_APP_CAND_${index}_MODEL`] = candidate.model;
     candidateEnv[`T3_RUN_APP_CAND_${index}_HOME`] = candidate.home;

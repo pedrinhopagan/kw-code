@@ -1,4 +1,6 @@
-export const BRANCH_AGENT_ANIMATION = String.raw`
+import { PANEL_AGENT } from "../panelAgent";
+
+const BRANCH_AGENT_ANIMATION = String.raw`
 import math, os, re, shutil, subprocess, sys, threading, time
 
 mark, action, branch, base, log, stage_file = sys.argv[1:7]
@@ -615,7 +617,8 @@ export function branchAgentScript(config: BranchAgentScriptConfig): string {
   const chunkArgs = animationChunkKeys()
     .map((key) => `"$${key}"`)
     .join(" ");
-  return String.raw`if [ -n "$T3_BRANCH_AGENT_WAIT" ]; then printf 'Aguardando o agente da thread terminar. Enter envia agora.\n'; read -r _; fi
+  return String.raw`${PANEL_AGENT}
+if [ -n "$T3_BRANCH_AGENT_WAIT" ]; then printf 'Aguardando o agente da thread terminar. Enter envia agora.\n'; read -r _; fi
 log=$(mktemp); out=$(mktemp); mark=$(mktemp); steps=$(mktemp); work=$(mktemp -d)
 (
   (
@@ -625,13 +628,13 @@ log=$(mktemp); out=$(mktemp); mark=$(mktemp); steps=$(mktemp); work=$(mktemp -d)
     run() { printf '$ %s\n' "$*" >> "$log"; "$@" >> "$log" 2>&1; }
     fail() { printf 'Erro: %s\n' "$*" >> "$out"; exit 1; }
     pick() {
-      driver=$1; model=$2; home=$3
+      driver=$1; model=$2; home=$3; instance=$4; binary=$5
       case "$home" in "~/"*) home=$HOME/$(printf '%s' "$home" | cut -c3-) ;; esac
-      case "$driver" in claudeAgent | codex) ;; *) fail "a conta escolhida para $model não existe mais; escolha outro modelo no painel" ;; esac
+      [ -n "$driver" ] || fail "a conta escolhida para $model não existe mais, escolha outro modelo no painel"
       echo "modelo: $model" >> "$log"
     }
-    claude_run() { (if [ -n "$home" ]; then export CLAUDE_CONFIG_DIR="$home"; fi; claude -p --no-session-persistence --strict-mcp-config --model "$model" "$@" 2>> "$log"); }
-    codex_run() { (if [ -n "$home" ]; then export CODEX_HOME="$home"; fi; codex exec --ephemeral --ignore-user-config -c service_tier=default -m "$model" "$@" >> "$log" 2>&1); }
+    claude_run() { (if [ -n "$home" ]; then export CLAUDE_CONFIG_DIR="$home"; fi; [ -n "$binary" ] || binary=claude; "$binary" -p --no-session-persistence --strict-mcp-config --model "$model" "$@" 2>> "$log"); }
+    codex_run() { (if [ -n "$home" ]; then export CODEX_HOME="$home"; fi; [ -n "$binary" ] || binary=codex; "$binary" exec --ephemeral --ignore-user-config -c service_tier=default -m "$model" "$@" >> "$log" 2>&1); }
     [ "$(git branch --show-current)" = "$branch" ] || fail "a branch atual não é $branch"
     if [ "$push" = 1 ] && [ -n "$(git status --porcelain)" ]; then
       st stage
@@ -644,11 +647,13 @@ log=$(mktemp); out=$(mktemp); mark=$(mktemp); steps=$(mktemp); work=$(mktemp -d)
         git diff --cached | LC_ALL=C awk '{ bytes += length($0) + 1; if (bytes > 15000) exit; print }'
       } > "$work/prompt.md"
       st commit
-      pick "$T3_BRANCH_AGENT_COMMIT_DRIVER" "$T3_BRANCH_AGENT_COMMIT_MODEL" "$T3_BRANCH_AGENT_COMMIT_HOME"
+      pick "$T3_BRANCH_AGENT_COMMIT_DRIVER" "$T3_BRANCH_AGENT_COMMIT_MODEL" "$T3_BRANCH_AGENT_COMMIT_HOME" "$T3_BRANCH_AGENT_COMMIT_INSTANCE" "$T3_BRANCH_AGENT_COMMIT_BIN"
       if [ "$driver" = codex ]; then
         codex_run -s read-only --skip-git-repo-check -C "$work" -c model_reasoning_effort=low -c model_instructions_file="$work/rules.md" -c project_doc_max_bytes=0 -o "$work/msg" - < "$work/prompt.md"
-      else
+      elif [ "$driver" = claudeAgent ]; then
         (cd "$work" && claude_run --safe-mode --effort low --tools "" --system-prompt-file rules.md < prompt.md > msg)
+      else
+        cat "$work/rules.md" "$work/prompt.md" | panel_agent commit "$instance" "$model" > "$work/msg" 2>> "$log"
       fi || fail "$model não escreveu a mensagem de commit: $(cat "$work/msg" 2> /dev/null)"
       grep -v "^$(printf '\140\140\140')" "$work/msg" > "$work/commit-msg"
       [ -s "$work/commit-msg" ] || fail "mensagem de commit vazia"
@@ -677,7 +682,7 @@ log=$(mktemp); out=$(mktemp); mark=$(mktemp); steps=$(mktemp); work=$(mktemp -d)
           effort=medium
           if [ "$nfiles" -gt ${config.severeConflictFiles} ] || [ "$blocks" -gt ${config.severeConflictBlocks} ]; then effort=high; fi
           st conflict
-          pick "$T3_BRANCH_AGENT_CONFLICT_DRIVER" "$T3_BRANCH_AGENT_CONFLICT_MODEL" "$T3_BRANCH_AGENT_CONFLICT_HOME"
+          pick "$T3_BRANCH_AGENT_CONFLICT_DRIVER" "$T3_BRANCH_AGENT_CONFLICT_MODEL" "$T3_BRANCH_AGENT_CONFLICT_HOME" "$T3_BRANCH_AGENT_CONFLICT_INSTANCE" "$T3_BRANCH_AGENT_CONFLICT_BIN"
           echo "conflito em $nfiles arquivos e $blocks blocos: $model resolvendo com esforço $effort" >> "$log"
           {
             echo "O git merge de $ref na branch $branch parou com conflito nestes arquivos:"
@@ -686,8 +691,10 @@ log=$(mktemp); out=$(mktemp); mark=$(mktemp); steps=$(mktemp); work=$(mktemp -d)
           } > "$work/conflict.md"
           if [ "$driver" = codex ]; then
             codex_run -s danger-full-access -c model_reasoning_effort="$effort" -o "$work/conflict-out" - < "$work/conflict.md"
-          else
+          elif [ "$driver" = claudeAgent ]; then
             claude_run --setting-sources project --dangerously-skip-permissions --effort "$effort" < "$work/conflict.md" > "$work/conflict-out"
+          else
+            panel_agent conflict "$instance" "$model" < "$work/conflict.md" > "$work/conflict-out" 2>> "$log"
           fi
           st merge
           cat "$work/conflict-out" >> "$out" 2> /dev/null

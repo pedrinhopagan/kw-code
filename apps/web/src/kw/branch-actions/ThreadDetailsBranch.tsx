@@ -8,9 +8,9 @@ import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/base
 import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
-import { GitCompareArrowsIcon } from "lucide-react";
+import { ArrowDownToLineIcon } from "lucide-react";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { useComposerDraftStore, type DraftId } from "~/composerDraftStore";
 import { useProject, useProjects, useQuietThreadShell, useServerConfigs } from "~/state/entities";
@@ -30,7 +30,7 @@ import {
 } from "~/components/ThreadStatusIndicators";
 import { Badge } from "~/components/ui/badge";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { ThreadAction } from "../ThreadAction";
 import {
   BRANCH_REFS_CACHE_LIMIT,
   applyBaseOverride,
@@ -45,9 +45,10 @@ import {
 } from "./ThreadDetailsBranch.logic";
 import { ThreadDetailsBranchBasePicker } from "./ThreadDetailsBranchBasePicker";
 import { ThreadDetailsBranchModels, useBranchModelChoices } from "./ThreadDetailsBranchModels";
-import { resolveBranchModelRuntime, supportsBranchTasks } from "./branchModels.logic";
+import { resolveBranchModelChoices } from "./branchModels.logic";
+import { resolveRunAppModelRuntime } from "../run-app/runAppModels.logic";
 import { providerInstanceEntriesFor } from "~/providerInstances";
-import { ThreadDetailsControl } from "~/components/chat/ThreadDetailsControl";
+
 import { ThreadDetailsSection } from "~/components/chat/ThreadDetailsSection";
 
 interface ThreadDetailsBranchProps {
@@ -239,19 +240,12 @@ export function ThreadDetailsBranch({
   const prDetail = useEnvironmentQuerySelector(prDetailAtom, selectEnvironmentQueryData);
   const [baseOverride, setBaseOverride] = useBranchBaseOverride(`${environmentId}:${threadId}`);
   const providers = useAtomValue(serverEnvironment.providersValueAtom(environmentId));
-  const [modelChoices, setModelChoice] = useBranchModelChoices(environmentId);
+  const [storedChoices, setModelChoice] = useBranchModelChoices(environmentId);
 
   if (gitCwd === null || status?.isRepo === false) return null;
   if (status === null && resolvedBranch === null) return null;
 
   const snapshot = displayedPr.currentLink?.snapshot ?? null;
-  const prBaseRef = prDetail?.baseBranch ?? displayedPr.pr?.baseRef ?? snapshot?.baseBranch ?? null;
-  const autoBase = resolveThreadBranchBase({ prBaseRef, refs, status });
-  const base = applyBaseOverride(autoBase, baseOverride);
-  const baseBranch = base.baseBranch;
-
-  const currentRef = findCurrentVcsRef(refs, resolvedBranch);
-
   const openPrState = prDetail?.state ?? displayedPr.pr?.state ?? snapshot?.state;
   const openPrHead = prDetail?.headBranch ?? displayedPr.pr?.headRef ?? snapshot?.headBranch;
   const openPrBase = prDetail?.baseBranch ?? displayedPr.pr?.baseRef ?? snapshot?.baseBranch;
@@ -267,6 +261,14 @@ export function ThreadDetailsBranch({
         }
       : null;
 
+  const autoBase = resolveThreadBranchBase({
+    prBaseRef: openPr?.headRef === resolvedBranch ? openPr.baseRef : null,
+    refs,
+    status,
+  });
+  const base = applyBaseOverride(autoBase, baseOverride);
+  const baseBranch = base.baseBranch;
+  const currentRef = findCurrentVcsRef(refs, resolvedBranch);
   const summary = resolveBranchStateSummary({
     branchName: resolvedBranch,
     base,
@@ -304,20 +306,22 @@ export function ThreadDetailsBranch({
   const modelEntries =
     serverConfig === undefined
       ? []
-      : providerInstanceEntriesFor(providers ?? [], serverConfig.settings, projectId).filter(
-          supportsBranchTasks,
-        );
+      : providerInstanceEntriesFor(providers ?? [], serverConfig.settings, projectId);
 
+  const modelChoices = resolveBranchModelChoices(storedChoices, modelEntries);
   const runBranchAgent = (action: BranchAgentAction) => {
     if (baseBranch === null || resolvedBranch === null || serverConfig === undefined) return;
     onRunBranchAgent?.({
       action,
       branch: resolvedBranch,
       baseBranch,
-      pullRequestUrl: openPr === null ? null : (displayedPr.currentLink?.url ?? null),
+      pullRequestUrl:
+        openPr?.headRef === resolvedBranch && openPr.baseRef === baseBranch
+          ? (displayedPr.currentLink?.url ?? null)
+          : null,
       models: {
-        commit: resolveBranchModelRuntime(modelChoices.commit, modelEntries, serverConfig.settings),
-        conflict: resolveBranchModelRuntime(
+        commit: resolveRunAppModelRuntime(modelChoices.commit, modelEntries, serverConfig.settings),
+        conflict: resolveRunAppModelRuntime(
           modelChoices.conflict,
           modelEntries,
           serverConfig.settings,
@@ -326,10 +330,10 @@ export function ThreadDetailsBranch({
     });
   };
 
-  const pullLabel = "Pull";
-  const pushLabel = "Push";
   const showPull = needs.pull === "yes";
-  const showPush = needs.push === "yes";
+  const showPush =
+    needs.push === "yes" || (needs.push === "unknown" && status !== null && !isOnBase);
+  const showBase = baseBranch !== null && (showPull || showPush || base.baseSource === "manual");
 
   return (
     <ThreadDetailsSection
@@ -338,9 +342,19 @@ export function ThreadDetailsBranch({
       showHeading={false}
       data-thread-details-compact-rows
     >
-      <div className="flex flex-col">
-        {(summary !== null && badgeLabel !== null) || showPull || showPush ? (
-          <div className="flex min-w-0 items-center gap-1.5 px-2.5">
+      <div className="flex min-w-0 flex-col gap-1 px-2.5">
+        {showBase || badgeLabel !== null ? (
+          <div className="flex min-w-0 items-center gap-1.5">
+            {showBase ? (
+              <ThreadDetailsBranchBasePicker
+                baseBranch={baseBranch}
+                autoBaseBranch={autoBase.baseBranch}
+                prBaseBranch={openPr?.baseRef ?? null}
+                options={baseOptions}
+                disabled={baseOptions.length === 0}
+                onSelect={setBaseOverride}
+              />
+            ) : null}
             {summary !== null && badgeLabel !== null ? (
               <Badge variant={summary.tone} className="min-w-0 shrink">
                 <SharedTooltipTrigger
@@ -351,90 +365,43 @@ export function ThreadDetailsBranch({
                 </SharedTooltipTrigger>
               </Badge>
             ) : null}
-            {showPull || showPush ? (
-              <ThreadDetailsBranchModels
-                environmentId={environmentId}
-                entries={modelEntries}
-                choices={modelChoices}
-                onChange={setModelChoice}
-              />
-            ) : null}
           </div>
         ) : null}
-
-        {baseBranch !== null && (showPull || showPush || base.baseSource === "manual") ? (
-          <div className="mt-2 flex min-w-0 items-center gap-1.5 px-2.5">
-            <ThreadDetailsBranchBasePicker
-              baseBranch={baseBranch}
-              autoBaseBranch={autoBase.baseBranch}
-              prBaseBranch={openPr?.baseRef ?? null}
-              options={baseOptions}
-              disabled={baseOptions.length === 0}
-              onSelect={setBaseOverride}
-            />
-            {showPull ? (
-              <BranchActionButton
-                label={pullLabel}
-                icon={<GitCompareArrowsIcon className="size-3 shrink-0" aria-hidden />}
-                disabled={actionsDisabled}
-                onClick={() => runBranchAgent("pull-base")}
-                detail={
-                  disabledReason ??
-                  gt`Traz ${{ base: baseBranch }} para esta branch com git no terminal; a IA só entra se houver conflito.`
-                }
-                title={gt`Pull de ${{ base: baseBranch }}`}
-              />
-            ) : null}
-            {showPush ? (
-              <BranchActionButton
-                label={pushLabel}
-                icon={<PullRequestGlyph.merged className="size-3 shrink-0" aria-hidden />}
-                disabled={actionsDisabled}
-                onClick={() => runBranchAgent("push-base")}
-                detail={
-                  disabledReason ??
-                  gt`Faz commit, atualiza e integra em ${{ base: baseBranch }} com git; a IA só escreve a mensagem do commit e resolve conflitos. Se der certo, move a thread para Concluídas e avisa.`
-                }
-                title={gt`Push para ${{ base: baseBranch }}`}
-              />
-            ) : null}
-          </div>
+        {baseBranch !== null && showPush ? (
+          <ThreadAction
+            tone="send"
+            label={gt`Mandar tudo para ${{ base: baseBranch }}`}
+            icon={<PullRequestGlyph.merged className="size-4" aria-hidden />}
+            disabled={actionsDisabled}
+            onClick={() => runBranchAgent("push-base")}
+            detail={
+              disabledReason ??
+              gt`Faz o commit de todas as mudanças, integra a branch em ${{ base: baseBranch }} e conclui a conversa após o envio.`
+            }
+          />
+        ) : null}
+        {baseBranch !== null && showPull ? (
+          <ThreadAction
+            label={gt`Trazer mudanças de ${{ base: baseBranch }}`}
+            icon={<ArrowDownToLineIcon aria-hidden />}
+            disabled={actionsDisabled}
+            onClick={() => runBranchAgent("pull-base")}
+            detail={
+              disabledReason ??
+              gt`Atualiza esta branch com as mudanças de ${{ base: baseBranch }} e usa o modelo de conflitos se necessário.`
+            }
+          />
+        ) : null}
+        {showPull || showPush ? (
+          <ThreadDetailsBranchModels
+            environmentId={environmentId}
+            entries={modelEntries}
+            choices={modelChoices}
+            onChange={setModelChoice}
+          />
         ) : null}
       </div>
     </ThreadDetailsSection>
-  );
-}
-
-function BranchActionButton(props: {
-  readonly label: string;
-  readonly title: string;
-  readonly detail: string;
-  readonly icon: ReactNode;
-  readonly disabled: boolean;
-  readonly onClick: () => void;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="flex min-w-0 flex-1" />}>
-        <ThreadDetailsControl
-          part="meta"
-          disabled={props.disabled}
-          tone="primary"
-          className="h-6 w-full min-w-0 justify-center"
-          aria-label={props.title}
-          onClick={props.onClick}
-        >
-          {props.icon}
-          <span className="truncate">{props.label}</span>
-        </ThreadDetailsControl>
-      </TooltipTrigger>
-      <TooltipPopup side="bottom" sideOffset={6}>
-        <div className="flex max-w-60 flex-col gap-0.5">
-          <span className="text-foreground">{props.title}</span>
-          <span className="text-muted-foreground">{props.detail}</span>
-        </div>
-      </TooltipPopup>
-    </Tooltip>
   );
 }
 

@@ -57,7 +57,6 @@ export type RunAppThreadState =
 const IDLE_STATE: RunAppThreadState = { status: "idle" };
 
 const rememberedRouteByThread = new Map<string, string>();
-const activeRunTerminalByThread = new Map<string, string>();
 const stateByThread = new Map<string, RunAppThreadState>();
 const stateListeners = new Set<() => void>();
 
@@ -97,7 +96,7 @@ export function getRememberedRunRoute(threadRef: ScopedThreadRef): string | null
   return rememberedRouteByThread.get(scopedThreadKey(threadRef)) ?? null;
 }
 
-export function rememberRunRoute(threadRef: ScopedThreadRef, urlOrPath: string): void {
+function rememberRunRoute(threadRef: ScopedThreadRef, urlOrPath: string): void {
   try {
     const parsed = /^https?:\/\//i.test(urlOrPath)
       ? new URL(urlOrPath)
@@ -112,7 +111,8 @@ export function rememberRunRoute(threadRef: ScopedThreadRef, urlOrPath: string):
 }
 
 export function getActiveRunTerminalId(threadRef: ScopedThreadRef): string | null {
-  return activeRunTerminalByThread.get(scopedThreadKey(threadRef)) ?? null;
+  const state = stateByThread.get(scopedThreadKey(threadRef));
+  return state?.status === "running" ? state.terminalId : null;
 }
 
 function isRemoteEnvironment(environmentId: EnvironmentId): boolean {
@@ -215,20 +215,11 @@ export function watchRunAppTerminal(input: {
   readonly fallbackPath: string | null;
   readonly messages: MessageResolver;
   readonly initialStep: string;
-  readonly onSettled?: () => void;
 }): () => void {
-  const { threadRef, terminalId, fallbackPath, messages, initialStep, onSettled } = input;
+  const { threadRef, terminalId, fallbackPath, messages, initialStep } = input;
   const { environmentId, threadId } = threadRef;
-  const threadKey = scopedThreadKey(threadRef);
-  activeRunTerminalByThread.set(threadKey, terminalId);
-  setRunAppThreadState(threadRef, {
-    status: "running",
-    terminalId,
-    step: initialStep,
-  });
-
   const stops: Array<() => void> = [];
-  let opened = false;
+  let seenInMetadata = false;
   let stopped = false;
   let latestMeta: RunAppTerminalMeta | null = null;
   let latestStep = initialStep;
@@ -243,15 +234,16 @@ export function watchRunAppTerminal(input: {
       window.clearTimeout(pendingPortTimer);
       pendingPortTimer = null;
     }
-    if (activeRunTerminalByThread.get(threadKey) === terminalId) {
-      activeRunTerminalByThread.delete(threadKey);
-    }
     for (const stop of stops.splice(0)) stop();
-    onSettled?.();
+  };
+
+  const cancel = () => {
+    cleanup();
+    if (getActiveRunTerminalId(threadRef) === terminalId) clearRunAppThreadState(threadRef);
   };
 
   const failWith = (rawError: RunAppErrorInfo) => {
-    if (opened || stopped) return;
+    if (stopped) return;
     const error: RunAppErrorInfo = rawError.headline
       ? rawError
       : { ...rawError, headline: messages(msg`Falha ao preparar o ambiente`) };
@@ -270,8 +262,7 @@ export function watchRunAppTerminal(input: {
   };
 
   const openOnce = (url: string) => {
-    if (opened || stopped) return;
-    opened = true;
+    if (stopped) return;
     rememberRunRoute(threadRef, url);
     cleanup();
     setRunAppThreadState(threadRef, {
@@ -305,7 +296,7 @@ export function watchRunAppTerminal(input: {
   };
 
   const schedulePortCheck = () => {
-    if (opened || stopped || latestMeta === null || pendingPortTimer !== null) return;
+    if (stopped || latestMeta === null || pendingPortTimer !== null) return;
     const best = findTerminalBestServer();
     if (!best) return;
     const expectedPort = latestMeta.url ? extractPortFromUrl(latestMeta.url) : null;
@@ -314,7 +305,7 @@ export function watchRunAppTerminal(input: {
     const delayMs = waitForProbe ? 2_500 : 350;
     pendingPortTimer = window.setTimeout(() => {
       pendingPortTimer = null;
-      if (opened || stopped || latestMeta === null) return;
+      if (stopped || latestMeta === null) return;
       const latestBest = findTerminalBestServer();
       if (!latestBest) return;
       const desiredPath = latestMeta.url ?? latestMeta.path ?? fallbackPath;
@@ -329,7 +320,14 @@ export function watchRunAppTerminal(input: {
         input: { threadId, terminalId },
       }),
       (result) => {
-        if (stopped || result._tag !== "Success") return;
+        if (stopped || result._tag === "Initial") return;
+        if (
+          result._tag === "Failure" ||
+          (result.value.version > 0 && result.value.status === "closed")
+        ) {
+          cancel();
+          return;
+        }
         const update = readTerminalOutputUpdate(result.value.output, outputCursor);
         outputCursor = update.cursor;
         if (update.type === "reset") {
@@ -359,7 +357,7 @@ export function watchRunAppTerminal(input: {
           openOnce(markers.readyUrl);
           return;
         }
-        if (markers.error && !opened) {
+        if (markers.error) {
           failWith(markers.error);
         }
       },
@@ -385,9 +383,14 @@ export function watchRunAppTerminal(input: {
         const summary = result.value.find(
           (entry) => entry.threadId === threadId && entry.terminalId === terminalId,
         );
-        if (!summary || (summary.status !== "exited" && summary.status !== "error")) return;
-        if (opened) {
-          cleanup();
+        if (!summary) {
+          if (seenInMetadata) cancel();
+          return;
+        }
+        seenInMetadata = true;
+        if (summary.status !== "exited" && summary.status !== "error") return;
+        if (summary.exitSignal || summary.exitCode === 130) {
+          cancel();
           return;
         }
         const markers = parseRunAppTerminalMarkers(outputAccumulator);
@@ -419,7 +422,7 @@ export function watchRunAppTerminal(input: {
   );
 
   const safetyTimer = window.setTimeout(() => {
-    if (opened || stopped) return;
+    if (stopped) return;
     failWith({
       kind: "runtime",
       headline: messages(msg`Tempo esgotado ao subir o ambiente`),
@@ -433,5 +436,6 @@ export function watchRunAppTerminal(input: {
   }, 180_000);
   stops.push(() => window.clearTimeout(safetyTimer));
 
-  return cleanup;
+  if (stopped) for (const stop of stops.splice(0)) stop();
+  return cancel;
 }

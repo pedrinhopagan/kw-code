@@ -1,5 +1,8 @@
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerSettings } from "@t3tools/contracts/settings";
+import {
+  resolveDefaultRunAppModelChoice,
+  type RunAppModelRuntime,
+} from "../run-app/runAppModels.logic";
 
 import type { ProviderInstanceEntry } from "~/providerInstances";
 
@@ -12,13 +15,7 @@ export interface BranchModelChoice {
 
 export type BranchModelChoices = Readonly<Record<BranchModelTask, BranchModelChoice>>;
 
-export interface BranchModelRuntime {
-  readonly driver: string;
-  readonly model: string;
-  readonly home: string;
-}
-
-export type BranchModelRuntimes = Readonly<Record<BranchModelTask, BranchModelRuntime>>;
+export type BranchModelRuntimes = Readonly<Record<BranchModelTask, RunAppModelRuntime>>;
 
 const DEFAULT_INSTANCE_ID = ProviderInstanceId.make("claudeAgent_pessoal_2");
 
@@ -26,15 +23,6 @@ const DEFAULT_CHOICES: BranchModelChoices = {
   commit: { instanceId: DEFAULT_INSTANCE_ID, model: "claude-haiku-5-5" },
   conflict: { instanceId: DEFAULT_INSTANCE_ID, model: "claude-sonnet-5-5" },
 };
-
-const HOME_VARIABLE_BY_DRIVER: Readonly<Record<string, string>> = {
-  claudeAgent: "CLAUDE_CONFIG_DIR",
-  codex: "CODEX_HOME",
-};
-
-export function supportsBranchTasks(entry: ProviderInstanceEntry): boolean {
-  return Object.hasOwn(HOME_VARIABLE_BY_DRIVER, entry.driverKind);
-}
 
 function parseChoice(value: unknown, fallback: BranchModelChoice): BranchModelChoice {
   if (typeof value !== "object" || value === null) return fallback;
@@ -58,20 +46,14 @@ export function parseBranchModelChoices(raw: string | null): BranchModelChoices 
   }
 }
 
-export function resolveBranchModelRuntime(
-  choice: BranchModelChoice,
+export function resolveBranchModelChoices(
+  choices: BranchModelChoices,
   entries: ReadonlyArray<ProviderInstanceEntry>,
-  settings: Pick<ServerSettings, "providerInstances">,
-): BranchModelRuntime {
-  const entry = entries.find((candidate) => candidate.instanceId === choice.instanceId);
-  if (entry === undefined) return { driver: "", model: choice.model, home: "" };
-  const instance = settings.providerInstances[choice.instanceId];
-  const config = (instance?.config ?? {}) as Record<string, unknown>;
-  const variable = instance?.environment?.find(
-    ({ name }) => name === HOME_VARIABLE_BY_DRIVER[entry.driverKind],
-  )?.value;
-  const home = [config.shadowHomePath, config.homePath, variable].find(
-    (candidate): candidate is string => typeof candidate === "string" && candidate.trim() !== "",
-  );
-  return { driver: entry.driverKind, model: choice.model, home: home?.trim() ?? "" };
+): BranchModelChoices {
+  const fallback = resolveDefaultRunAppModelChoice(entries);
+  const resolve = (choice: BranchModelChoice) =>
+    entries.some((entry) => entry.enabled && entry.instanceId === choice.instanceId)
+      ? choice
+      : (fallback ?? choice);
+  return { commit: resolve(choices.commit), conflict: resolve(choices.conflict) };
 }

@@ -1,6 +1,6 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react";
-import { GitCommitHorizontalIcon } from "lucide-react";
+import { ChevronDownIcon, GitCommitHorizontalIcon } from "lucide-react";
 import { useState } from "react";
 
 import { ProviderModelPicker } from "~/components/chat/ProviderModelPicker";
@@ -29,7 +29,7 @@ export function ThreadDetailsBranchModels(props: {
   const providers = props.entries.map((entry) => entry.snapshot);
 
   return (
-    <div className="ms-auto flex shrink-0 items-center gap-0.5">
+    <div className="grid min-w-0 grid-cols-2 gap-1">
       {TASKS.map((task) => {
         const choice = props.choices[task];
         const Icon = TASK_ICONS[task];
@@ -50,9 +50,15 @@ export function ThreadDetailsBranchModels(props: {
             )}
             size="xs"
             popupAlign="end"
-            triggerClassName="size-6 shrink-0 p-0 [&>span:last-child]:hidden"
+            triggerClassName="h-7 w-full min-w-0 px-1.5 [&>span:last-child]:hidden"
             triggerDetail={label}
-            triggerIcon={<Icon className="size-3.5" aria-hidden />}
+            triggerIcon={
+              <span className="flex items-center gap-1.5 text-xs">
+                <Icon className="size-3.5" aria-hidden />
+                {label}
+                <ChevronDownIcon className="size-3" aria-hidden />
+              </span>
+            }
             popupHeader={
               <div className="flex items-center gap-2 border-b border-border/70 px-3 py-2">
                 <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />

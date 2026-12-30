@@ -28,14 +28,12 @@ import {
   pickSimpleRunScript,
   type RunAppMode,
 } from "./runApp.logic";
-import {
-  readStoredRunAppModelChoice,
-  resolveRunAppCandidateRuntimes,
-  supportsRunAppAgent,
-} from "./runAppModels.logic";
+import { readStoredRunAppModelChoice, resolveRunAppCandidateRuntimes } from "./runAppModels.logic";
 import { buildRunAppTerminalEnv, runAppTerminalCommand } from "./runAppTerminal";
 import {
+  clearRunAppThreadState,
   getActiveRunTerminalId,
+  setRunAppThreadState,
   getRememberedRunRoute,
   openUrlInSystemBrowser,
   watchRunAppTerminal,
@@ -92,6 +90,17 @@ export function useRunAppRunner(input: RunAppRunnerInput) {
     } = input;
     if (!enabled || !threadRef || !activeProject) return;
 
+    const runningTerminalId = getActiveRunTerminalId(threadRef);
+    if (runningTerminalId) {
+      storeEnsureTerminal(threadRef, runningTerminalId, { open: true, active: true });
+      toastManager.add({
+        type: "info",
+        title: gt`Ambiente já está sendo preparado`,
+        description: gt`Acompanhe o progresso no terminal aberto.`,
+      });
+      return;
+    }
+
     const discoveredResult = appAtomRegistry.get(
       previewEnvironment.discoveredServers({ environmentId, input: {} }),
     );
@@ -122,19 +131,6 @@ export function useRunAppRunner(input: RunAppRunnerInput) {
       }
     }
 
-    if (mode === "auto") {
-      const runningTerminalId = getActiveRunTerminalId(threadRef);
-      if (runningTerminalId) {
-        storeEnsureTerminal(threadRef, runningTerminalId, { open: true, active: true });
-        toastManager.add({
-          type: "info",
-          title: gt`Ambiente já está sendo preparado`,
-          description: gt`Acompanhe o progresso no terminal aberto.`,
-        });
-        return;
-      }
-    }
-
     const turnItems = appAtomRegistry.get(environmentThreadDetails.visibleTurnItemsAtom(threadRef));
     const simpleScript = pickSimpleRunScript(scripts, preferredScriptId);
     const context = extractThreadRunContext({
@@ -155,9 +151,7 @@ export function useRunAppRunner(input: RunAppRunnerInput) {
     const entries =
       serverConfig === undefined
         ? []
-        : providerInstanceEntriesFor(providers, serverConfig.settings, projectId).filter(
-            supportsRunAppAgent,
-          );
+        : providerInstanceEntriesFor(providers, serverConfig.settings, projectId);
     const storedChoice = readStoredRunAppModelChoice(environmentId);
     const candidates =
       serverConfig === undefined
@@ -170,7 +164,10 @@ export function useRunAppRunner(input: RunAppRunnerInput) {
       simpleScript?.previewUrl ??
       null;
 
-    const terminalId = await runProjectScript(
+    const terminalId = `${RUN_APP_TERMINAL_PREFIX}${randomUUID().slice(0, 8)}`;
+    const initialStep = gt`Iniciando preparação do ambiente…`;
+    setRunAppThreadState(threadRef, { status: "running", terminalId, step: initialStep });
+    const launched = await runProjectScript(
       {
         id: "kw-run-app",
         name: gt`Rodar app`,
@@ -191,17 +188,20 @@ export function useRunAppRunner(input: RunAppRunnerInput) {
         }),
         preferNewTerminal: true,
         rememberAsLastInvoked: false,
-        terminalId: `${RUN_APP_TERMINAL_PREFIX}${randomUUID().slice(0, 8)}`,
+        terminalId,
       },
     );
-    if (!terminalId) return;
+    if (!launched) {
+      clearRunAppThreadState(threadRef);
+      return;
+    }
 
     watchRunAppTerminal({
       threadRef,
       terminalId,
       fallbackPath,
       messages,
-      initialStep: gt`Iniciando preparação do ambiente…`,
+      initialStep,
     });
   };
 
@@ -215,6 +215,10 @@ export function useRunAppRunner(input: RunAppRunnerInput) {
 
   const openScenario = useStableCallback(() => {
     if (!input.enabled || !input.threadRef || !input.activeProject) return;
+    if (getActiveRunTerminalId(input.threadRef)) {
+      runAuto();
+      return;
+    }
     setScenarioOpen(true);
   });
 

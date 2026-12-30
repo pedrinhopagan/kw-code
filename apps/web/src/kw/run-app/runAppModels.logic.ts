@@ -1,3 +1,4 @@
+import { DEFAULT_MODEL_BY_PROVIDER } from "@t3tools/contracts/model";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerSettings } from "@t3tools/contracts/settings";
 
@@ -9,6 +10,7 @@ export interface RunAppModelChoice {
 }
 
 export interface RunAppModelRuntime {
+  readonly instanceId: string;
   readonly label: string;
   readonly driver: string;
   readonly model: string;
@@ -22,10 +24,6 @@ const HOME_VARIABLE_BY_DRIVER: Readonly<Record<string, string>> = {
 };
 
 const STORAGE_PREFIX = "t3.runAppModel.";
-
-export function supportsRunAppAgent(entry: ProviderInstanceEntry): boolean {
-  return Object.hasOwn(HOME_VARIABLE_BY_DRIVER, entry.driverKind);
-}
 
 function isWindowActive(resetsAt: string | null | undefined, nowMs: number): boolean {
   if (!resetsAt) return true;
@@ -66,6 +64,9 @@ function pickPreferredModel(entry: ProviderInstanceEntry): string {
       models[0];
     return preferred?.slug ?? "gpt-5.3-codex";
   }
+  if (entry.driverKind !== "claudeAgent") {
+    return models[0]?.slug ?? DEFAULT_MODEL_BY_PROVIDER[entry.driverKind] ?? "default";
+  }
   const preferred =
     models.find((item) => item.slug.includes("sonnet")) ??
     models.find((item) => item.slug.includes("haiku")) ??
@@ -78,7 +79,7 @@ function sortHealthyEntries(
   nowMs = Date.now(),
 ): ReadonlyArray<ProviderInstanceEntry> {
   return entries
-    .filter((entry) => entry.enabled && supportsRunAppAgent(entry))
+    .filter((entry) => entry.enabled)
     .toSorted((left, right) => {
       const scoreDiff = entryHeadroomScore(right, nowMs) - entryHeadroomScore(left, nowMs);
       if (Math.abs(scoreDiff) >= 5) return scoreDiff;
@@ -102,7 +103,7 @@ export function resolveDefaultRunAppModelChoice(
   };
 }
 
-export function parseRunAppModelChoice(raw: string | null): RunAppModelChoice | null {
+function parseRunAppModelChoice(raw: string | null): RunAppModelChoice | null {
   if (raw === null) return null;
   try {
     const value = JSON.parse(raw) as Record<string, unknown> | null;
@@ -142,10 +143,7 @@ export function resolveEffectiveRunAppModelChoice(
   nowMs = Date.now(),
 ): RunAppModelChoice | null {
   if (stored !== null) {
-    const match = entries.find(
-      (entry) =>
-        entry.instanceId === stored.instanceId && entry.enabled && supportsRunAppAgent(entry),
-    );
+    const match = entries.find((entry) => entry.instanceId === stored.instanceId && entry.enabled);
     if (match !== undefined) return stored;
   }
   return resolveDefaultRunAppModelChoice(entries, nowMs);
@@ -156,10 +154,18 @@ export function resolveRunAppModelRuntime(
   entries: ReadonlyArray<ProviderInstanceEntry>,
   settings: Pick<ServerSettings, "providerInstances">,
 ): RunAppModelRuntime {
-  if (choice === null) return { label: "", driver: "", model: "", home: "", binary: "" };
+  if (choice === null)
+    return { instanceId: "", label: "", driver: "", model: "", home: "", binary: "" };
   const entry = entries.find((candidate) => candidate.instanceId === choice.instanceId);
-  if (entry === undefined) {
-    return { label: choice.instanceId, driver: "", model: choice.model, home: "", binary: "" };
+  if (!entry?.enabled) {
+    return {
+      instanceId: choice.instanceId,
+      label: choice.instanceId,
+      driver: "",
+      model: choice.model,
+      home: "",
+      binary: "",
+    };
   }
   const instance = settings.providerInstances[choice.instanceId];
   const config = (instance?.config ?? {}) as Record<string, unknown>;
@@ -174,6 +180,7 @@ export function resolveRunAppModelRuntime(
       ? config.binaryPath.trim()
       : "";
   return {
+    instanceId: choice.instanceId,
     label: entry.displayName || choice.instanceId,
     driver: entry.driverKind,
     model: choice.model,
@@ -220,8 +227,5 @@ export function resolveRunAppCandidateRuntimes(
     pushChoice({ instanceId: entry.instanceId, model: pickPreferredModel(entry) });
   }
 
-  return choices
-    .slice(0, 4)
-    .map((choice) => resolveRunAppModelRuntime(choice, entries, settings))
-    .filter((runtime) => runtime.driver === "codex" || runtime.driver === "claudeAgent");
+  return choices.slice(0, 4).map((choice) => resolveRunAppModelRuntime(choice, entries, settings));
 }

@@ -22,6 +22,7 @@ import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { focusTerminal } from "~/lib/terminalFocus";
 import { useThreadDiscoveredPorts } from "~/portDiscoveryState";
 import { useTerminalUiStateStore } from "~/terminalUiStateStore";
+import { ThreadAction } from "../ThreadAction";
 import { RunAppModelPicker } from "./RunAppModelPicker";
 import {
   clearRunAppThreadState,
@@ -67,7 +68,11 @@ export function ThreadDetailsRunApp(props: {
     });
   };
 
-  const primaryLabel = isRunning ? gt`Preparando…` : hasLiveServer ? gt`Abrir` : gt`Rodar`;
+  const primaryLabel = isRunning
+    ? gt`Preparando…`
+    : hasLiveServer
+      ? gt`Abrir no navegador`
+      : gt`Rodar app`;
 
   const primaryTooltip = isRunning
     ? gt`Abrir o terminal para acompanhar a preparação do ambiente`
@@ -85,72 +90,45 @@ export function ThreadDetailsRunApp(props: {
           projectId={props.projectId}
           choice={modelChoice}
           onChange={setModelChoice}
-          variant="pill"
         />
       }
       data-thread-details-compact-rows
     >
-      <div className="flex flex-col gap-2 px-2.5">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <SharedTooltipTrigger
-            render={
-              <ThreadDetailsControl
-                part="meta"
-                tone="primary"
-                className="h-6 min-w-0 flex-1 justify-center"
-                aria-label={primaryTooltip}
-                onClick={() => {
-                  if (isRunning) {
-                    openTerminal(runState.terminalId);
-                    return;
-                  }
-                  props.onRunApp();
-                }}
-              />
-            }
-            label={primaryTooltip}
-          >
-            {isRunning ? (
-              <Spinner className="size-3 shrink-0" aria-hidden />
+      <div className="flex min-w-0 flex-col gap-1 px-2.5">
+        <ThreadAction
+          tone="run"
+          label={primaryLabel}
+          detail={primaryTooltip}
+          shortcut="Alt+R"
+          icon={
+            isRunning ? (
+              <Spinner aria-hidden />
             ) : hasLiveServer ? (
-              <ExternalLinkIcon className="size-3 shrink-0" aria-hidden />
+              <ExternalLinkIcon aria-hidden />
             ) : (
-              <PlayIcon className="size-3 shrink-0" aria-hidden />
-            )}
-            <span className="truncate">{primaryLabel}</span>
-            <span className="text-3xs text-muted-foreground/75">Alt+R</span>
-          </SharedTooltipTrigger>
-
-          {props.onOpenRunAppScenario ? (
-            <SharedTooltipTrigger
-              render={
-                <ThreadDetailsControl
-                  part="meta"
-                  className="h-6 shrink-0"
-                  aria-label={gt`Preparar cenário de dados (Alt+Shift+R)`}
-                  onClick={props.onOpenRunAppScenario}
-                />
-              }
-              label={gt`Pedir cenário de banco ou resemear (Alt+Shift+R)`}
-            >
-              <SlidersHorizontalIcon className="size-3 shrink-0" aria-hidden />
-              <span>{gt`Cenário`}</span>
-            </SharedTooltipTrigger>
-          ) : null}
-        </div>
-
-        {runState.status === "running" ? (
-          <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border/70 bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
-            <span className="min-w-0 flex-1 truncate">{runState.step}</span>
-            <ThreadDetailsControl
-              part="meta"
-              className="h-5 shrink-0"
-              onClick={() => openTerminal(runState.terminalId)}
-            >
-              <TerminalSquareIcon className="size-3 shrink-0" aria-hidden />
-              <span>{gt`Terminal`}</span>
-            </ThreadDetailsControl>
+              <PlayIcon className="fill-current" aria-hidden />
+            )
+          }
+          onClick={isRunning ? () => openTerminal(runState.terminalId) : props.onRunApp}
+        />
+        {isRunning ? (
+          <div
+            role="status"
+            className="flex min-w-0 items-start gap-1.5 px-2 py-1 text-xs leading-relaxed text-muted-foreground"
+          >
+            <TerminalSquareIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            <span className="min-w-0 wrap-anywhere">{runState.step}</span>
           </div>
+        ) : null}
+        {props.onOpenRunAppScenario ? (
+          <ThreadAction
+            label={gt`Definir cenário`}
+            icon={<SlidersHorizontalIcon aria-hidden />}
+            disabled={isRunning}
+            shortcut="Alt+Shift+R"
+            detail={gt`Descreva os dados de teste que quer encontrar ao abrir o app.`}
+            onClick={props.onOpenRunAppScenario}
+          />
         ) : null}
 
         {runState.status === "ready" ? (

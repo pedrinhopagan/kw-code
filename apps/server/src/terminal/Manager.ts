@@ -45,6 +45,9 @@ import {
 } from "@t3tools/contracts/terminal";
 import { makeKeyedCoalescingWorker } from "@t3tools/shared/KeyedCoalescingWorker";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
+// #region kw:panel-agent
+import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
+// #endregion kw:panel-agent
 import { AgentScope } from "@t3tools/shared/AgentScope";
 import { stripAppImageRuntimeEnv } from "@t3tools/shared/appImageRuntimeEnv";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -2230,6 +2233,9 @@ interface TerminalManagerOptions {
   ptyAdapter: PtyAdapter.PtyAdapter["Service"];
   shellResolver?: () => string;
   env?: NodeJS.ProcessEnv;
+  // #region kw:panel-agent
+  panelAgentEnv?: Record<string, string>;
+  // #endregion kw:panel-agent
   managedBinaryCacheDir?: string;
   managedBinaryToolsDir?: string;
   /** What integrated terminals get as BROWSER unless they already have one. */
@@ -2378,7 +2384,18 @@ export const make = Effect.fn("TerminalManager.make")(function* (
       ),
     ),
   );
+  // #region kw:panel-agent
+  const invocation = yield* resolveSelfInvocation();
+  // #endregion kw:panel-agent
   return yield* makeWithOptions({
+    // #region kw:panel-agent
+    panelAgentEnv: {
+      T3_PANEL_NODE: invocation.command,
+      T3_PANEL_ENTRY: invocation.entrypoint ?? "",
+      T3_PANEL_BASE: config.stateDir === path.join(baseDir, "userdata") ? baseDir : "",
+      T3_PANEL_DEV_URL: config.devUrl?.href ?? "",
+    },
+    // #endregion kw:panel-agent
     logsDir: terminalLogsDir,
     ptyAdapter,
     processTable: nativeTelemetry.processTable.pipe(
@@ -3762,6 +3779,11 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
               session.threadId,
               options.browserCommand,
             );
+            // #region kw:panel-agent
+            if (session.runtimeEnv?.T3_RUN_APP_MODE || session.runtimeEnv?.T3_BRANCH_AGENT_ACTION) {
+              Object.assign(terminalEnv, options.panelAgentEnv);
+            }
+            // #endregion kw:panel-agent
             // Append managed install directories so agent commands resolve without shadowing user/system tools.
             if (
               options.managedBinaryCacheDir !== undefined &&

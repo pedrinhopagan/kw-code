@@ -50,7 +50,9 @@ import { expandHomePath } from "../os-jank.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { readLiveServerRuntimeState } from "../serverRuntimeState.ts";
 import { unsetInheritedRepositoryEnv } from "../vcs/VcsProcess.ts";
-import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
+// #region kw:panel-agent
+import { authLocationFlags, projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
+// #endregion kw:panel-agent
 
 /**
  * Short enough that a run which stops to ask the user something is noticed
@@ -1557,9 +1559,80 @@ const makeSettlementCommand = (action: "settle" | "unsettle") =>
     ),
   );
 
+// #region kw:panel-agent
+const panelCommand = Command.make("panel", {
+  ...authLocationFlags,
+  thread: threadArgument,
+  task: Argument.Literals("task", ["commit", "conflict", "scenario"]),
+  instanceId: Argument.String("provider").pipe(Argument.withSchema(NonBlankString)),
+  model: Argument.String("model").pipe(Argument.withSchema(NonBlankString)),
+}).pipe(
+  Command.withDescription("Run a thread panel action in its checkout and print the reply."),
+  Command.withHandler((flags) =>
+    withThreadTools(
+      { ...flags, json: true },
+      Effect.fn("cli.thread.panel")(function* (tools) {
+        const message = yield* readMessageArgument("-");
+        const { thread } = yield* readLatestMessages(tools, yield* decodeThreadId(flags.thread), 0);
+        const titles = {
+          commit: "Mensagem de commit",
+          conflict: "Resolver conflitos",
+          scenario: "Preparar ambiente",
+        };
+        yield* Effect.acquireUseRelease(
+          tools.call(
+            "t3_thread_launch",
+            {
+              projectId: thread.projectId,
+              title: titles[flags.task],
+              message,
+              modelSelection: { instanceId: flags.instanceId, model: flags.model },
+              runtimeMode: flags.task === "commit" ? "approval-required" : thread.runtimeMode,
+              workspaceStrategy: thread.worktreePath
+                ? { type: "existing_worktree", worktreePath: thread.worktreePath }
+                : { type: "root" },
+            },
+            ThreadLaunchResult,
+          ),
+          ({ threadId, runId }) =>
+            Effect.gen(function* () {
+              if (runId === null)
+                return yield* new ThreadUsageError({ detail: "The panel action did not start." });
+              yield* finishRun(tools, { threadId, runId, json: false, followWakes: false });
+            }),
+          ({ threadId, runId }, exit) =>
+            Effect.gen(function* () {
+              if (runId !== null && exit._tag === "Failure") {
+                yield* tools
+                  .call("t3_thread_interrupt", { threadId, runId }, Schema.Unknown)
+                  .pipe(Effect.ignore({ log: true }));
+              }
+              yield* tools
+                .call("t3_thread_organize", { threadId, action: "archive" }, Schema.Unknown)
+                .pipe(Effect.ignore({ log: true }));
+            }),
+        );
+      }),
+    ).pipe(
+      Effect.raceFirst(
+        Effect.callback<never>((resume) => {
+          const hangup = () => resume(Effect.interrupt);
+          process.on("SIGHUP", hangup);
+          return Effect.sync(() => process.off("SIGHUP", hangup));
+        }),
+      ),
+      reportThreadErrors,
+    ),
+  ),
+);
+// #endregion kw:panel-agent
+
 export const threadCommand = Command.make("thread").pipe(
   Command.withDescription("Start, message, and read threads on the running server."),
   Command.withSubcommands([
+    // #region kw:panel-agent
+    panelCommand,
+    // #endregion kw:panel-agent
     threadListCommand,
     threadStartCommand,
     threadSendCommand,
