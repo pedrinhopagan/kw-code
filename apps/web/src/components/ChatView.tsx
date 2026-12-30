@@ -415,6 +415,7 @@ import {
 } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 // #region kw:imports
+import { ChatTab } from "~/kw/thread-preview/ChatTab";
 import { useBranchAgentRunner } from "~/kw/branch-actions/useBranchAgentRunner";
 import { TimelineContexts } from "~/kw/handoff-model-pick/HandoffModelPick";
 import { ResetCreditBanner } from "~/kw/reset-credit-banner/ResetCreditBanner";
@@ -4215,6 +4216,99 @@ export default function ChatView(props: ChatViewProps) {
   } = activeThread;
   const detailsTaskList = embedded ? null : findLatestTaskList(serverProjection);
 
+  // #region kw:thread-preview
+  const tabsOnly = !rightPanelPresent && rightPanelState.surfaces.length > 0;
+  const tabsBelowHeader = tabsOnly && prefersPlanSidebarSheet;
+  const panel =
+    (rightPanelPresent || tabsOnly) && activeThreadRef && !embedded ? (
+      <ChatRightPanel
+        ref={rightPanelTabsRef}
+        threadRef={activeThreadRef}
+        sheet={!tabsOnly && shouldUsePlanSidebarSheet}
+        tabsOnly={tabsOnly}
+        chatTab={
+          tabsOnly || renderedRightPanelSurfaces.length > 0 ? (
+            <ChatTab active={tabsOnly} onShow={closePreviewPanelStable} />
+          ) : null
+        }
+        workspaceLayoutElement={workspaceLayoutElement}
+        // `undefined` selects the hook's single app-wide key.
+        widthStorageKey={
+          settings.sharedPanelWidth ? undefined : `t3code:preview-panel-width:${activeThreadKey}`
+        }
+        sheetAnimationDurationMs={panelAnimationsActive ? panelAnimationDurationMs : 0}
+        onCloseSheet={closePreviewPanelStable}
+        open={rightPanelOpen}
+        keybindings={keybindings}
+        getShortcutContext={getShortcutContextStable}
+        maximized={rightPanelMaximized}
+        layoutControls={
+          rightPanelOpen ? (
+            <div className="mr-px flex items-center gap-1">
+              <RightPanelMaximizeControl
+                maximized={rightPanelMaximized}
+                onToggle={toggleRightPanelMaximizedStable}
+                shortcutLabel={rightPanelMaximizeShortcutLabel}
+              />
+              {panelToggleControls}
+            </div>
+          ) : null
+        }
+        surfaces={tabsOnly ? rightPanelState.surfaces : renderedRightPanelSurfaces}
+        selectionScope={activeThreadKey}
+        environmentId={activeThreadRef.environmentId}
+        activeSurfaceId={renderedRightPanelSurface?.id ?? null}
+        pendingSurfaceIds={pendingFileSurfaceIds}
+        terminalLabelsById={activeTerminalLabelsById}
+        onActivate={activateRightPanelSurfaceStable}
+        onKeepFile={keepFileSurfaceStable}
+        onCloseSurface={closeRightPanelSurfaceStable}
+        onCloseSelectedSurfaces={closeSelectedRightPanelSurfaces}
+        onOpenInMainView={openSurfaceInMainView}
+        onRenameDevice={(surfaceId, title) => {
+          if (activeThreadRef)
+            useRightPanelStore
+              .getState()
+              .renameDevice(
+                activeThreadRef,
+                surfaceId,
+                title,
+                messages(msg({ context: "a simulator or emulator" })`Device`),
+              );
+        }}
+        onCloseOtherSurfaces={closeOtherRightPanelSurfacesStable}
+        onCloseSurfacesToRight={closeRightPanelSurfacesToRightStable}
+        onCloseAllSurfaces={closeAllRightPanelSurfacesStable}
+        onMoveSurfaces={moveRightPanelSurfacesStable}
+        onCopyFilePath={copyRightPanelFilePathStable}
+        onAddBrowser={() => createBrowserSurface()}
+        onAddBrowserInProfile={createBrowserSurfaceStable}
+        onDuplicateBrowser={duplicateBrowserSurfaceStable}
+        onAddTerminal={addTerminalSurfaceStable}
+        onAddDiff={addDiffSurfaceStable}
+        onAddFiles={addFilesSurfaceStable}
+        onAddPullRequest={addPullRequestSurfaceStable}
+        onAddPullRequests={addPullRequestsSurfaceStable}
+        onAddDevice={addDeviceSurfaceStable}
+        onAddSubagents={isServerThread ? addSubagentsSurfaceStable : undefined}
+        onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
+        browserAvailable={canOperatePreview && browserAvailable}
+        terminalAvailable={activeProject !== null && canOperateTerminal}
+        diffAvailable={diffAvailable}
+        filesAvailable={activeProject !== null}
+        pullRequestAvailable={pullRequestSurfaceAvailable}
+        pullRequestsAvailable={linkedItemsSurfaceAvailable}
+        deviceAvailable={activeThreadRef !== null}
+        subagentsAvailable={subagentsSurfaceAvailable}
+        subagentsStatus={subagentsTabStatus}
+        sideChatAvailable={sideChat.available}
+        sideChatDisabledReason={sideChatDisabledReason}
+      >
+        {rightPanelContent}
+      </ChatRightPanel>
+    ) : null;
+  // #endregion kw:thread-preview
+
   const content = (
     <div
       ref={setWorkspaceLayoutElement}
@@ -4264,6 +4358,13 @@ export default function ChatView(props: ChatViewProps) {
             ) : null}
             {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
             {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
+            {/* #region kw:thread-preview */}
+            {tabsOnly && !tabsBelowHeader ? (
+              <div className="mr-3 flex min-w-0 max-w-[55%] items-center [-webkit-app-region:no-drag]">
+                {panel}
+              </div>
+            ) : null}
+            {/* #endregion kw:thread-preview */}
             <ChatHeader
               activeThreadEnvironmentId={activeThread.environmentId}
               activeThreadId={activeThread.id}
@@ -4290,6 +4391,11 @@ export default function ChatView(props: ChatViewProps) {
             />
           </header>
         )}
+        {/* #region kw:thread-preview */}
+        {tabsBelowHeader ? (
+          <div className="flex shrink-0 px-3 [--workspace-topbar-height:2.25rem]">{panel}</div>
+        ) : null}
+        {/* #endregion kw:thread-preview */}
 
         <div className="relative flex min-h-0 min-w-0 flex-1">
           <ThreadFindCanvas
@@ -4993,87 +5099,9 @@ export default function ChatView(props: ChatViewProps) {
         ) : null}
       </div>
 
-      {rightPanelPresent && activeThreadRef && !embedded ? (
-        <ChatRightPanel
-          ref={rightPanelTabsRef}
-          threadRef={activeThreadRef}
-          sheet={shouldUsePlanSidebarSheet}
-          workspaceLayoutElement={workspaceLayoutElement}
-          // `undefined` selects the hook's single app-wide key.
-          widthStorageKey={
-            settings.sharedPanelWidth ? undefined : `t3code:preview-panel-width:${activeThreadKey}`
-          }
-          sheetAnimationDurationMs={panelAnimationsActive ? panelAnimationDurationMs : 0}
-          onCloseSheet={closePreviewPanelStable}
-          open={rightPanelOpen}
-          keybindings={keybindings}
-          getShortcutContext={getShortcutContextStable}
-          maximized={rightPanelMaximized}
-          layoutControls={
-            rightPanelOpen ? (
-              <div className="mr-px flex items-center gap-1">
-                <RightPanelMaximizeControl
-                  maximized={rightPanelMaximized}
-                  onToggle={toggleRightPanelMaximizedStable}
-                  shortcutLabel={rightPanelMaximizeShortcutLabel}
-                />
-                {panelToggleControls}
-              </div>
-            ) : null
-          }
-          surfaces={renderedRightPanelSurfaces}
-          selectionScope={activeThreadKey}
-          environmentId={activeThreadRef.environmentId}
-          activeSurfaceId={renderedRightPanelSurface?.id ?? null}
-          pendingSurfaceIds={pendingFileSurfaceIds}
-          terminalLabelsById={activeTerminalLabelsById}
-          onActivate={activateRightPanelSurfaceStable}
-          onKeepFile={keepFileSurfaceStable}
-          onCloseSurface={closeRightPanelSurfaceStable}
-          onCloseSelectedSurfaces={closeSelectedRightPanelSurfaces}
-          onOpenInMainView={openSurfaceInMainView}
-          onRenameDevice={(surfaceId, title) => {
-            if (activeThreadRef)
-              useRightPanelStore
-                .getState()
-                .renameDevice(
-                  activeThreadRef,
-                  surfaceId,
-                  title,
-                  messages(msg({ context: "a simulator or emulator" })`Device`),
-                );
-          }}
-          onCloseOtherSurfaces={closeOtherRightPanelSurfacesStable}
-          onCloseSurfacesToRight={closeRightPanelSurfacesToRightStable}
-          onCloseAllSurfaces={closeAllRightPanelSurfacesStable}
-          onMoveSurfaces={moveRightPanelSurfacesStable}
-          onCopyFilePath={copyRightPanelFilePathStable}
-          onAddBrowser={() => createBrowserSurface()}
-          onAddBrowserInProfile={createBrowserSurfaceStable}
-          onDuplicateBrowser={duplicateBrowserSurfaceStable}
-          onAddTerminal={addTerminalSurfaceStable}
-          onAddDiff={addDiffSurfaceStable}
-          onAddFiles={addFilesSurfaceStable}
-          onAddPullRequest={addPullRequestSurfaceStable}
-          onAddPullRequests={addPullRequestsSurfaceStable}
-          onAddDevice={addDeviceSurfaceStable}
-          onAddSubagents={isServerThread ? addSubagentsSurfaceStable : undefined}
-          onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
-          browserAvailable={canOperatePreview && browserAvailable}
-          terminalAvailable={activeProject !== null && canOperateTerminal}
-          diffAvailable={diffAvailable}
-          filesAvailable={activeProject !== null}
-          pullRequestAvailable={pullRequestSurfaceAvailable}
-          pullRequestsAvailable={linkedItemsSurfaceAvailable}
-          deviceAvailable={activeThreadRef !== null}
-          subagentsAvailable={subagentsSurfaceAvailable}
-          subagentsStatus={subagentsTabStatus}
-          sideChatAvailable={sideChat.available}
-          sideChatDisabledReason={sideChatDisabledReason}
-        >
-          {rightPanelContent}
-        </ChatRightPanel>
-      ) : null}
+      {/* #region kw:thread-preview */}
+      {tabsOnly ? null : panel}
+      {/* #endregion kw:thread-preview */}
 
       <RevertConfirmHost
         threadKey={routeThreadKey}

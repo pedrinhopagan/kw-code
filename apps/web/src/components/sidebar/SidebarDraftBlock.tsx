@@ -1,3 +1,6 @@
+// #region kw:imports
+import { ThreadPanelIndicator } from "~/kw/thread-preview/ThreadPanelIndicator";
+// #endregion kw:imports
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ContextMenuSource } from "@t3tools/contracts/ipc";
@@ -126,6 +129,9 @@ export function draftTerminalLabel(
 
 const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   draftId: DraftId;
+  // #region kw:thread-preview
+  session: DraftSessionState;
+  // #endregion kw:thread-preview
   composer: ComposerThreadDraftState | null;
   fallbackLabel: string | null;
   project: ProjectFaviconProject | null;
@@ -258,6 +264,9 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
             >
               {props.projectDisplayName}
             </span>
+            {/* #region kw:thread-preview */}
+            <ThreadPanelIndicator threadRef={props.session} />
+            {/* #endregion kw:thread-preview */}
             <span
               className={cn(
                 "ml-auto flex h-5 min-w-5 shrink-0 items-center justify-end",
@@ -407,6 +416,9 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
           <SidebarDraftRow
             key={draftId}
             draftId={draftId}
+            // #region kw:thread-preview
+            session={session}
+            // #endregion kw:thread-preview
             composer={composer}
             fallbackLabel={
               draftTerminalLabel(session, props.terminalLabels) ??

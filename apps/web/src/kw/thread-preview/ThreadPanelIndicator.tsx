@@ -14,7 +14,8 @@ import {
 
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
-import { selectActiveRightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
+import { cn } from "~/lib/utils";
+import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 
 const panels = {
   file: [FileTextIcon, msg("Files")],
@@ -33,14 +34,25 @@ const panels = {
 } as const;
 
 export function ThreadPanelIndicator({ threadRef }: { threadRef: ScopedThreadRef }) {
-  const surface = useRightPanelStore((state) =>
-    selectActiveRightPanelSurface(state.byThreadKey, threadRef),
+  const { isOpen, activeSurfaceId, surfaces } = useRightPanelStore((state) =>
+    selectThreadRightPanelState(state.byThreadKey, threadRef),
   );
   const m = useMessages();
-  if (!surface) return null;
-
-  const [Icon, name] = panels[surface.kind];
-  const label = surface.kind === "file" ? surface.relativePath : m(name);
+  const selected = surfaces.find((surface) => surface.id === activeSurfaceId);
+  const active = isOpen ? selected : undefined;
+  const behind = active ? undefined : (selected ?? surfaces[0]);
+  const Icon = active ? panels[active.kind][0] : MessageSquareIcon;
+  const BehindIcon = behind ? panels[behind.kind][0] : MessageSquareIcon;
+  const multiple = surfaces.length > 0;
+  const chat = m(msg("Chat"));
+  const label = multiple
+    ? [active, behind, ...surfaces.filter((surface) => surface !== active && surface !== behind)]
+        .map((surface) => {
+          if (!surface) return chat;
+          return surface.kind === "file" ? surface.relativePath : m(panels[surface.kind][1]);
+        })
+        .join(" · ")
+    : chat;
   return (
     <SharedTooltipTrigger
       label={label}
@@ -48,11 +60,31 @@ export function ThreadPanelIndicator({ threadRef }: { threadRef: ScopedThreadRef
         <span
           role="img"
           aria-label={label}
-          className="inline-flex size-4.5 shrink-0 items-center justify-center rounded bg-info/12 text-info-foreground"
+          className="inline-flex shrink-0 items-center gap-0.5 text-muted-foreground"
         />
       }
     >
-      <Icon aria-hidden className="size-3.5" />
+      <span
+        aria-hidden
+        className={cn("relative flex size-4.5 items-center justify-center", multiple && "mr-2")}
+      >
+        {multiple ? (
+          <BehindIcon className="absolute -right-2 top-0 size-3.5 text-muted-foreground/70 [clip-path:inset(0_0_0_42%)]" />
+        ) : null}
+        <span
+          className={cn(
+            "relative flex size-full items-center justify-center rounded",
+            multiple ? "bg-info/12 text-info-foreground" : "text-muted-foreground/70",
+          )}
+        >
+          <Icon className="size-3.5" />
+        </span>
+      </span>
+      {surfaces.length > 1 ? (
+        <span aria-hidden className="text-3xs font-medium tabular-nums">
+          +{surfaces.length - 1}
+        </span>
+      ) : null}
     </SharedTooltipTrigger>
   );
 }

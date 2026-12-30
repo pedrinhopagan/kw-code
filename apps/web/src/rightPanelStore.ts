@@ -381,7 +381,13 @@ export function isPreviewFileSurface(
   surface: RightPanelSurface,
 ): surface is FileSurface & { tabMode: "preview" } {
   return (
-    surface.kind === "file" && surface.tabMode === "preview" && surface.attachment === undefined
+    // #region kw:thread-preview
+    surface.kind === "file" &&
+    surface.tabMode === "preview" &&
+    surface.attachment === undefined &&
+    typeof surface.relativePath === "string" &&
+    !isHtmlDocument(surface.relativePath)
+    // #endregion kw:thread-preview
   );
 }
 
@@ -807,10 +813,22 @@ const withoutTerminal = (
   };
 };
 
-const activated = (current: ThreadRightPanelState, surfaceId: string): ThreadRightPanelState =>
-  current.surfaces.some((surface) => surface.id === surfaceId)
-    ? { ...current, isOpen: true, activeSurfaceId: surfaceId }
-    : current;
+// #region kw:thread-preview
+const activated = (current: ThreadRightPanelState, surfaceId: string): ThreadRightPanelState => {
+  const surface = current.surfaces.find((entry) => entry.id === surfaceId);
+  if (!surface) return current;
+  const openPage =
+    !current.isOpen &&
+    surface.kind === "file" &&
+    isHtmlDocument(surface.attachment ?? surface.relativePath);
+  return {
+    ...current,
+    isOpen: true,
+    activeSurfaceId: surfaceId,
+    ...(openPage ? { maximized: true } : {}),
+  };
+};
+// #endregion kw:thread-preview
 
 const closeAction = (
   state: RightPanelStoreState,
@@ -1391,7 +1409,11 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               (surface): surface is FileSurface =>
                 surface.id === surfaceId && surface.kind === "file",
             );
-            const preview = tabMode === "preview" && (!existing || isPreviewFileSurface(existing));
+            // #region kw:thread-preview
+            const html = isHtmlDocument(relativePath);
+            const preview =
+              !html && tabMode === "preview" && (!existing || isPreviewFileSurface(existing));
+            // #endregion kw:thread-preview
             const surface = fileSurface(
               relativePath,
               normalizeRevealLine(line),
@@ -1405,7 +1427,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               ...current,
               isOpen: true,
               // #region kw:thread-preview
-              ...(tabMode === "kept" && isHtmlDocument(relativePath) ? { maximized: true } : {}),
+              ...(html ? { maximized: true } : {}),
               // #endregion kw:thread-preview
               activeSurfaceId: surface.id,
               surfaces: existing
