@@ -1662,8 +1662,12 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
         !event.isCtrlPressed || event.isAltPressed || event.isMetaPressed -> null
         event.keyCode == KeyEvent.KEYCODE_DPAD_UP -> if (event.isShiftPressed) "pickerLeft" else "pickerUp"
         event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> if (event.isShiftPressed) "pickerRight" else "pickerDown"
-        event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT -> "pickerLeft"
-        event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT -> "pickerRight"
+        event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT -> return true
+        event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT -> {
+          endThreadPicker(false)
+          pickerReadyAt = event.eventTime
+          return true
+        }
         else -> null
       }
       if (command == null || !enabledHardwareCommands.contains(command)) {
@@ -1689,7 +1693,8 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
       return true
     }
 
-    /** Reports Ctrl or Meta held on its own, for the thread jump hints. */
+    // #region kw:ctrl-thread-picker
+    // #endregion kw:ctrl-thread-picker
     private fun trackJumpModifier(event: KeyEvent) {
       val modifierKey = event.keyCode in JUMP_MODIFIER_KEYS
       // A modifier's own press may not carry its meta state yet.
@@ -1697,7 +1702,9 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
         event.keyCode == KeyEvent.KEYCODE_CTRL_LEFT || event.keyCode == KeyEvent.KEYCODE_CTRL_RIGHT
       val meta = event.isMetaPressed ||
         event.keyCode == KeyEvent.KEYCODE_META_LEFT || event.keyCode == KeyEvent.KEYCODE_META_RIGHT
-      val modifierAlone = ctrl != meta && !event.isShiftPressed && !event.isAltPressed
+      // #region kw:ctrl-thread-picker
+      val modifierAlone = meta && !ctrl && !event.isShiftPressed && !event.isAltPressed
+      // #endregion kw:ctrl-thread-picker
       when {
         event.action == KeyEvent.ACTION_DOWN && modifierKey && modifierAlone -> {
           if (jumpModifierReported || !enabledHardwareCommands.contains("thread.jump.1")) return

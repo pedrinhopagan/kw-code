@@ -24,8 +24,6 @@ const CTRL_HOLD_MS = 350;
 const pickerKeys = new Map<string, ThreadPickerCommand>([
   ["ArrowUp", "pickerUp"],
   ["ArrowDown", "pickerDown"],
-  ["ArrowLeft", "pickerLeft"],
-  ["ArrowRight", "pickerRight"],
   ["Escape", "pickerCancel"],
 ]);
 
@@ -174,6 +172,21 @@ export function ThreadPicker(props: {
         return;
       }
       if (event.key === "Shift" && event.ctrlKey) return;
+      if (
+        event.ctrlKey &&
+        !event.altKey &&
+        !event.metaKey &&
+        !event.isComposing &&
+        (event.key === "ArrowLeft" || event.key === "ArrowRight")
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (event.key === "ArrowRight") {
+          send("pickerCancel");
+          readyAt = event.timeStamp;
+        }
+        return;
+      }
       const command =
         event.shiftKey && event.key === "ArrowUp"
           ? "pickerLeft"

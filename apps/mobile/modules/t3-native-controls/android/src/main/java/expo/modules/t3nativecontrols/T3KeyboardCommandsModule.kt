@@ -28,11 +28,8 @@ class T3KeyboardCommandsView(
 ) : ExpoView(context, appContext) {
   private val onCommand by EventDispatcher()
   var enabledCommands = emptySet<String>()
-  private val jumpModifier = JumpModifierTracker { held ->
-    if (held && !enabledCommands.contains("thread.jump.1")) return@JumpModifierTracker false
-    onCommand(mapOf("command" to if (held) "threadJumpHold" else "threadJumpRelease"))
-    true
-  }
+  // #region kw:ctrl-thread-picker
+  // #endregion kw:ctrl-thread-picker
 
   private var keyCapture: KeyCaptureCallback? = null
 
@@ -100,8 +97,12 @@ class T3KeyboardCommandsView(
       !event.isCtrlPressed || event.isAltPressed || event.isMetaPressed -> null
       event.keyCode == KeyEvent.KEYCODE_DPAD_UP -> if (event.isShiftPressed) "pickerLeft" else "pickerUp"
       event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> if (event.isShiftPressed) "pickerRight" else "pickerDown"
-      event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT -> "pickerLeft"
-      event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT -> "pickerRight"
+      event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT -> return true
+      event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT -> {
+        endThreadPicker(false)
+        pickerReadyAt = event.eventTime
+        return true
+      }
       else -> null
     }
     if (command == null || !enabledCommands.contains(command)) {
@@ -114,7 +115,6 @@ class T3KeyboardCommandsView(
   // #endregion kw:ctrl-thread-picker
 
   private fun handleKeyEvent(event: KeyEvent): Boolean {
-    jumpModifier.onKeyEvent(event)
     // #region kw:ctrl-thread-picker
     if (handleThreadPicker(event)) return true
     // #endregion kw:ctrl-thread-picker
@@ -126,8 +126,6 @@ class T3KeyboardCommandsView(
   override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
     super.onWindowFocusChanged(hasWindowFocus)
     if (hasWindowFocus) installKeyCapture()
-    // A release while another window has focus never arrives.
-    if (!hasWindowFocus) jumpModifier.release()
     // #region kw:ctrl-thread-picker
     if (!hasWindowFocus) endThreadPicker(false)
     // #endregion kw:ctrl-thread-picker
@@ -150,43 +148,8 @@ class T3KeyboardCommandsView(
   }
 }
 
-/**
- * Tracks Ctrl held on its own, for the thread jump hints. [report] returns whether it reported a
- * hold, so a release is only reported after one.
- */
-class JumpModifierTracker(private val report: (held: Boolean) -> Boolean) {
-  private var reported = false
-
-  fun onKeyEvent(event: KeyEvent) {
-    val down = event.action == KeyEvent.ACTION_DOWN
-    val ctrlKey = isCtrlKey(event.keyCode)
-    val ctrlAlone = isCtrlAlone(event, ctrlKey)
-    when {
-      down && ctrlKey && ctrlAlone -> {
-        if (!reported) reported = report(true)
-      }
-      // A digit keeps the hints for the next jump; any other key makes this another shortcut.
-      down && ctrlAlone && event.keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> {}
-      down || ctrlKey -> release()
-    }
-  }
-
-  private fun isCtrlKey(keyCode: Int) =
-    keyCode == KeyEvent.KEYCODE_CTRL_LEFT || keyCode == KeyEvent.KEYCODE_CTRL_RIGHT
-
-  // The Ctrl key's own press may not carry the Ctrl meta state yet.
-  private fun isCtrlAlone(event: KeyEvent, ctrlKey: Boolean) =
-    (event.isCtrlPressed || ctrlKey) &&
-      !event.isShiftPressed &&
-      !event.isAltPressed &&
-      !event.isMetaPressed
-
-  fun release() {
-    if (!reported) return
-    reported = false
-    report(false)
-  }
-}
+// #region kw:ctrl-thread-picker
+// #endregion kw:ctrl-thread-picker
 
 /** Hands each key to [onKey] first, then to the window callback it wraps. */
 class KeyCaptureCallback(

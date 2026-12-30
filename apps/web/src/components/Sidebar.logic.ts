@@ -939,6 +939,12 @@ function createModifierHoldStore(delayMs: number): ClockStore<boolean> {
   };
   const onModifiersChange = () => {
     stopDeadline();
+    // #region kw:ctrl-thread-picker
+    if (shortcutModifierStore.getSnapshot().ctrlKey) {
+      setHeld(false);
+      return;
+    }
+    // #endregion kw:ctrl-thread-picker
     const deadline = deadlineStore(deadlineAfter(delayMs));
     stopDeadline = deadline.subscribe(() => setHeld(true));
     // A deadline another subscriber already passed never notifies a late joiner.

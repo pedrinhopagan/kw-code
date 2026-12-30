@@ -287,8 +287,11 @@ final class T3JumpModifierMonitor {
       case .keyboardLeftShift, .keyboardRightShift: continue
       case .keyboardUpArrow: command = key.modifierFlags.contains(.shift) ? "pickerLeft" : "pickerUp"
       case .keyboardDownArrow: command = key.modifierFlags.contains(.shift) ? "pickerRight" : "pickerDown"
-      case .keyboardLeftArrow: command = "pickerLeft"
-      case .keyboardRightArrow: command = "pickerRight"
+      case .keyboardLeftArrow: return true
+      case .keyboardRightArrow:
+        endPicker(commit: false)
+        pickerReadyAt = event.timestamp
+        return true
       default:
         endPicker(commit: false)
         return code == .keyboardEscape
