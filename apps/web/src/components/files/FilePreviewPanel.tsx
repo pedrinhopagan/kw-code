@@ -1,6 +1,7 @@
 // #region kw:imports
 import { isHtmlDocument } from "~/kw/thread-preview/html";
 import { usePageExplorer } from "~/kw/thread-preview/usePageExplorer";
+import { parkedPage } from "~/kw/html-drafts/pagePool";
 // #endregion kw:imports
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type FileTabMode, useRightPanelStore } from "~/rightPanelStore";
@@ -317,6 +318,13 @@ interface HtmlPreviewFrame {
   readonly renewAt: number;
 }
 
+// #region kw:thread-preview
+const lastHtmlFrames = createPositionMemory<HtmlPreviewFrame>();
+
+const htmlPageKey = (documentId: string, frame: HtmlPreviewFrame) =>
+  `${documentId}:${frame.revision}:${frame.renewAt}:${frame.reconnects}`;
+// #endregion kw:thread-preview
+
 const HTML_PREVIEW_RENEW_BEFORE_EXPIRY_MS = 2 * 60_000;
 // Grants last an hour. A client clock far from the server's would otherwise renew at once, forever.
 const HTML_PREVIEW_MIN_GRANT_HOLD_MS = 3 * 60_000;
@@ -377,18 +385,35 @@ export function WorkspaceBrowserPreview(props: {
   const assetRevision = withRefreshRevision(props.workspaceMutationId, props.refreshRevision ?? 0);
   // Each workspace mutation or manual refresh re-mints the URL: a file outside the workspace is
   // signed by its inode, which an atomic replace changes.
-  const { assetUrl, reconnects } = useOpenAssetUrlState(
+  // #region kw:thread-preview
+  const documentId = `${props.environmentId}:${resource._tag}:${props.threadRef.threadId}:${props.absolutePath}`;
+  const draftScope = JSON.stringify([props.environmentId, "file", props.absolutePath]);
+  const [keptFrame] = useState(() => {
+    const last = lastHtmlFrames.get(documentId);
+    return last && parkedPage(draftScope, props.threadRef, htmlPageKey(documentId, last))
+      ? last
+      : null;
+  });
+  const { assetUrl, reconnects: mountReconnects } = useOpenAssetUrlState(
     props.environmentId,
     resource,
     assetRevision,
   );
+  const reconnects = mountReconnects + (keptFrame?.reconnects ?? 0);
+  // #endregion kw:thread-preview
   const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, resource);
   // Servers that report the file's revision let an unchanged page stay loaded; older ones only
   // offer the workspace mutation, which changes after every command.
   const fileRevision = assetUrl._tag === "Success" ? assetUrl.fileRevision : undefined;
   const latestRevision = fileRevision ?? assetRevision;
   // The HTML frame keeps the URL it loaded, so it moves only once a re-minted URL has arrived.
-  const [frame, setFrame] = useState<HtmlPreviewFrame | null>(null);
+  // #region kw:thread-preview
+  const [frame, setFrame] = useState<HtmlPreviewFrame | null>(keptFrame);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- remembers the loaded page's URL for the next mount
+  useEffect(() => {
+    if (frame) lastHtmlFrames.set(documentId, frame);
+  }, [documentId, frame]);
+  // #endregion kw:thread-preview
   const [endingGrant, setEndingGrant] = useState<string | null>(null);
   const grantEnding = frame !== null && endingGrant === frame.url;
   if (
@@ -419,8 +444,9 @@ export function WorkspaceBrowserPreview(props: {
     return () => clearTimeout(timer);
   }, [frame]);
   const revision = pdf ? latestRevision : (frame?.revision ?? latestRevision);
-  const url =
-    assetUrl._tag !== "Success" ? null : pdf ? assetUrl.url : (frame?.url ?? assetUrl.url);
+  // #region kw:thread-preview
+  const url = pdf || !frame ? (assetUrl._tag === "Success" ? assetUrl.url : null) : frame.url;
+  // #endregion kw:thread-preview
   const revisionSuffix =
     revision === null
       ? ""
@@ -435,8 +461,10 @@ export function WorkspaceBrowserPreview(props: {
     );
   }
   if (
-    assetUrl._tag !== "Success" ||
-    (pdf && assetUrl.fileRevision === undefined && assetUrl.waiting)
+    // #region kw:thread-preview
+    url === null ||
+    (pdf && assetUrl._tag === "Success" && assetUrl.fileRevision === undefined && assetUrl.waiting)
+    // #endregion kw:thread-preview
   ) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center text-muted-foreground">
@@ -444,14 +472,15 @@ export function WorkspaceBrowserPreview(props: {
       </div>
     );
   }
-  const documentId = `${props.environmentId}:${resource._tag}:${props.threadRef.threadId}:${props.absolutePath}`;
+  // #region kw:thread-preview
+  // #endregion kw:thread-preview
   return (
     <BrowserDocumentFrame
       src={`${url}${revisionSuffix}`}
       // #region kw:thread-preview
-      draftScope={JSON.stringify([props.environmentId, "file", props.absolutePath])}
+      draftScope={draftScope}
+      documentKey={pdf || !frame ? `${documentId}:${revision}` : htmlPageKey(documentId, frame)}
       // #endregion kw:thread-preview
-      documentKey={`${documentId}:${revision}${pdf ? "" : `:${frame?.renewAt}:${frame?.reconnects}`}`}
       documentId={documentId}
       reconnects={reconnects}
       title={props.title}
@@ -2349,7 +2378,9 @@ function FilePreviewPanelContent({
             />
           ) : relativePath && renderBrowserFile && absolutePath ? (
             <WorkspaceBrowserPreview
-              key={absolutePath}
+              // #region kw:thread-preview
+              key={`${environmentId}:${threadRef.threadId}:${absolutePath}`}
+              // #endregion kw:thread-preview
               environmentId={environmentId}
               threadRef={threadRef}
               draft={draft}

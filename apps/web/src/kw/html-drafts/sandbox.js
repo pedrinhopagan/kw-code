@@ -4,6 +4,10 @@
   window.addEventListener("load", () => parent.postMessage(nonce, "*", [port2]), { once: true });
 
   host.onmessage = ({ data: { html, values, fragment, enabled, links, chat } }) => {
+    host.onmessage = null;
+    host.addEventListener("message", ({ data }) => {
+      if (typeof data.parked === "boolean") setParked(data.parked);
+    });
     document.open();
     if (fragment) location.hash = fragment;
     if (links) {
@@ -16,6 +20,24 @@
     document.write(html);
     document.close();
   };
+
+  const paused = new Set();
+  function hold({ target }) {
+    target.pause();
+    if (target.muted) paused.add(target);
+  }
+  function setParked(parked) {
+    if (parked) {
+      document.addEventListener("play", hold, true);
+      for (const target of document.querySelectorAll("video,audio")) {
+        if (!target.paused) hold({ target });
+      }
+      return;
+    }
+    document.removeEventListener("play", hold, true);
+    for (const media of paused) media.play().catch(() => {});
+    paused.clear();
+  }
 
   function connectJudge(chat) {
     const api = window.TriageComposer;

@@ -1,3 +1,6 @@
+// #region kw:imports
+import { parkedPage } from "~/kw/html-drafts/pagePool";
+// #endregion kw:imports
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { useAtomValue } from "@effect/atom-react";
 import { clientHostEnvironmentAtom } from "~/state/clientHostEnvironment";
@@ -275,7 +278,29 @@ export function AttachmentFilePreview(props: {
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Retry must read the local file again.
   }, [props.file, props.name, revision]);
-  const url = props.file ? (localUrl?.file === props.file ? localUrl.url : null) : remoteUrl;
+  // #region kw:thread-preview
+  const draftScope =
+    props.draftScope ??
+    (props.asset
+      ? JSON.stringify([
+          props.asset.environmentId,
+          attachmentId ? "attachment" : "file",
+          attachmentId ?? hostPath,
+        ])
+      : undefined);
+  const pageKey =
+    kind === "html" && attachmentId && !props.file
+      ? `${attachmentId}:${revision}:${reconnects}`
+      : undefined;
+  const [keptUrl] = useState(() =>
+    draftScope && pageKey ? parkedPage(draftScope, props.threadRef, pageKey)?.src : undefined,
+  );
+  const url = props.file
+    ? localUrl?.file === props.file
+      ? localUrl.url
+      : null
+    : (remoteUrl ?? (revision === 0 ? keptUrl : undefined) ?? null);
+  // #endregion kw:thread-preview
   const streamsText =
     kind === "text" &&
     (props.sizeBytes > FILE_TEXT_PREVIEW_MAX_BYTES ||
@@ -338,7 +363,11 @@ export function AttachmentFilePreview(props: {
       failure === null &&
       (needsText && !streamsText
         ? content !== null || unsupported !== null
-        : loadedViewerUrl.current === url || ["image", "audio", "video"].includes(kind)),
+        : // #region kw:thread-preview
+          keptUrl !== undefined ||
+          loadedViewerUrl.current === url ||
+          ["image", "audio", "video"].includes(kind)),
+    // #endregion kw:thread-preview
   );
   const request = JSON.stringify([props.asset?.environmentId, resource, revision]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- authorizes a remote attachment URL from the server and ignores the result after cleanup
@@ -522,16 +551,7 @@ export function AttachmentFilePreview(props: {
   ) : kind === "pdf" || (kind === "html" && rendered) ? (
     <BrowserDocumentFrame
       // #region kw:thread-preview
-      draftScope={
-        props.draftScope ??
-        (props.asset
-          ? JSON.stringify([
-              props.asset.environmentId,
-              attachmentId ? "attachment" : "file",
-              attachmentId ?? hostPath,
-            ])
-          : undefined)
-      }
+      draftScope={draftScope}
       // #endregion kw:thread-preview
       src={url}
       title={props.name}
@@ -554,6 +574,9 @@ export function AttachmentFilePreview(props: {
               ? `${props.asset.environmentId}:${props.asset.attachmentId}`
               : undefined
       }
+      // #region kw:thread-preview
+      {...(pageKey ? { documentKey: pageKey } : {})}
+      // #endregion kw:thread-preview
     />
   ) : kind === "audio" && browserCanPlayAudio(props) ? (
     <AudioPreview src={url} name={props.name} onError={() => setError(gt`Unable to load audio.`)} />

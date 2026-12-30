@@ -222,6 +222,7 @@ export function BrowserDocumentFrame(props: {
       // #region kw:thread-preview
       src={pageSrc}
       draftScope={props.draftScope}
+      revision={props.documentKey}
       // #endregion kw:thread-preview
       title={props.title}
       threadRef={props.threadRef}
@@ -367,6 +368,7 @@ function FileDocument(props: {
           <HtmlFrame
             scope={props.draftScope}
             threadRef={props.threadRef}
+            revision={revision.key}
             // #endregion kw:thread-preview
             key={revision.key}
             ref={revision === next ? nextFrame : shownFrame}
@@ -400,6 +402,7 @@ function FileDocument(props: {
 export function HtmlRenderDocument(props: {
   // #region kw:thread-preview
   readonly draftScope?: string | undefined;
+  readonly revision?: string | undefined;
   // #endregion kw:thread-preview
   readonly onSelectionHandled?: () => void;
   readonly onAskInSideChat?: ((text: string) => boolean) | undefined;
@@ -623,6 +626,7 @@ export function HtmlRenderDocument(props: {
       <HtmlFrame
         scope={props.draftScope}
         threadRef={props.threadRef}
+        revision={props.revision}
         // #endregion kw:thread-preview
         ref={frameRef}
         src={src}

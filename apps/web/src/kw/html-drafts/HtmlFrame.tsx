@@ -1,20 +1,16 @@
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { isWebUrl } from "@t3tools/shared/url";
-import { useOpenLink } from "~/browser/useOpenLink";
-import { useStableCallback } from "~/hooks/useStableCallback";
-import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
-import {
-  FILE_PREVIEW_SCROLL_SCRIPT,
-  HTML_RENDER_ESCAPE_SCRIPT,
-  HTML_RENDER_SELECTION_SCRIPT,
-} from "@t3tools/shared/htmlRender";
-import { HistoryIcon } from "lucide-react";
 import { useGT } from "gt-react";
-import { useState, type ComponentPropsWithoutRef, type RefObject } from "react";
+import { HistoryIcon } from "lucide-react";
+import {
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from "react";
 
-import { useComposerHandleContext } from "~/composerHandleContext";
-import { toastManager } from "~/components/ui/toast";
-import { randomUUID } from "~/lib/utils";
+import { useOpenLink } from "~/browser/useOpenLink";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -24,182 +20,104 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "~/components/ui/dialog";
-import sandbox from "./sandbox.js?raw";
-import { transferReview } from "./transferReview";
-import { openDraft } from "./store";
+import { toastManager } from "~/components/ui/toast";
+import { useComposerHandleContext } from "~/composerHandleContext";
+import type { Page, PageHistory, PageHost, PageSource } from "./page";
+import { hidePage, pageId, showPage } from "./pagePool";
 
-type Props = ComponentPropsWithoutRef<"iframe"> & {
+interface FrameProps {
   src: string;
-  sandbox: "allow-scripts allow-forms" | "allow-scripts allow-forms allow-popups allow-downloads";
+  title: string;
+  sandbox: PageSource["sandbox"];
   ref: RefObject<HTMLIFrameElement | null>;
+  className?: string;
+  style?: CSSProperties | undefined;
+  inert?: boolean;
+  "aria-hidden"?: true | undefined;
+  allow?: string;
+  loading?: "eager" | "lazy";
+  onLoad?: (event: { readonly currentTarget: HTMLIFrameElement }) => void;
+}
+
+interface Props extends FrameProps {
   scope: string | undefined;
   threadRef?: ScopedThreadRef | undefined;
-};
-
-function original(html: string) {
-  for (const script of [
-    HTML_RENDER_SELECTION_SCRIPT,
-    HTML_RENDER_ESCAPE_SCRIPT,
-    FILE_PREVIEW_SCROLL_SCRIPT,
-  ]) {
-    if (html.endsWith(script)) html = html.slice(0, -script.length);
-  }
-  return html;
+  revision?: string | undefined;
 }
 
-function withBase(html: string, url: URL) {
-  const markup = html.replace(/(<script\b[^>]*>)[\s\S]*?(?:<\/script\s*>|$)/gi, "$1");
-  if (
-    url.protocol === "blob:" ||
-    /<base\s[^>]*href=/i.test(markup) ||
-    !/(?:\s(?:src|href|poster)\s*=\s*["']?|url\(\s*["']?)(?![a-z][\w+.-]*:|#|["'\s])/i.test(markup)
-  )
-    return html;
-  const at =
-    /^\s*(?:<!doctype[^>]*>\s*)?(?:<html\b[^>]*>\s*)?(?:<head\b[^>]*>)?/i.exec(html)?.[0].length ??
-    0;
-  const base = new URL(".", url).href.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
-  return html.slice(0, at) + '<base href="' + base + '">' + html.slice(at);
-}
-
-export function HtmlFrame({ scope, threadRef, ...props }: Props) {
+export function HtmlFrame({ scope, threadRef, revision, ...props }: Props) {
   if (!scope || props.src.startsWith("data:")) return <iframe {...props} sandbox={props.sandbox} />;
-  return <DraftFrame key={scope} scope={scope} threadRef={threadRef} {...props} />;
+  return (
+    <DraftFrame key={scope} scope={scope} threadRef={threadRef} revision={revision} {...props} />
+  );
 }
 
-function DraftFrame({ scope, threadRef, ref, onLoad, ...props }: Props & { scope: string }) {
+function DraftFrame(props: Props & { scope: string }) {
+  const { scope, threadRef, revision, src, title, sandbox, allow, loading, ref } = props;
   const gt = useGT();
-  const openLink = useStableCallback(useOpenLink(threadRef));
+  const openLink = useOpenLink(threadRef);
   const composer = useComposerHandleContext();
-  const [nonce, setNonce] = useState(randomUUID);
-  const [fallback, setFallback] = useState(false);
-  const [history, setHistory] = useState<{
-    versions: { id: string; time: number }[];
-    recover: (id: string) => Promise<void>;
-  }>();
-  const { src, title } = props;
-  const srcDoc = '<!doctype html><script data-preview="' + nonce + '">' + sandbox + "</script>";
-  const attach = (frame: HTMLIFrameElement | null) => {
-    if (!frame) return;
-    ref.current = frame;
-    const view = frame.ownerDocument.defaultView ?? window;
-    const controller = new AbortController();
-    let warned = false;
-    const failed = () => {
-      if (warned) return;
-      warned = true;
+  const [history, setHistory] = useState<PageHistory>();
+  const slot = useRef<HTMLDivElement>(null);
+  const page = useRef<Page>(null);
+  const id = pageId(scope, threadRef, sandbox);
+
+  const host: PageHost = {
+    composer,
+    openLink,
+    onLoad: (frame) => props.onLoad?.({ currentTarget: frame }),
+    onHistory: setHistory,
+    onSaveFailed: () =>
       toastManager.add({
         type: "error",
         timeout: 0,
         title: gt`Could not save HTML changes`,
         description: gt`Local storage is unavailable or full. Try again after freeing space or allowing storage.`,
-      });
-    };
-    const start = async (port: MessagePort) => {
-      const url = new URL(src, window.location.href);
-      const response = await fetch(url, { signal: controller.signal, redirect: "error" });
-      if (!response.ok || !/^text\/html\b/i.test(response.headers.get("content-type") ?? ""))
-        throw new Error("HTML unavailable");
-      const html = await response.text();
-      const revision = fileContentRevision(original(html));
-      const draft = await openDraft(scope, revision).catch(() => {
-        failed();
-        return null;
-      });
-      if (controller.signal.aborted) return;
-      const conflict = () => {
-        toastManager.add({
-          type: "warning",
-          timeout: 0,
-          title: gt`Another window changed this review. Your changes were saved separately.`,
-        });
-      };
-      draft?.connect(port, failed, conflict);
-      if (threadRef) {
-        port.addEventListener(
-          "message",
-          ({ data, ports }) => {
-            if (!data?.review && typeof data?.url !== "string") return;
-            if (
-              frame.ownerDocument.activeElement !== frame ||
-              frame.inert ||
-              !view.navigator.userActivation.isActive
-            ) {
-              ports[0]?.postMessage("inactive", []);
-              return;
-            }
-            if (data?.review && ports[0]) {
-              const reply = ports[0];
-              void transferReview(data.review, threadRef, composer, frame).then(
-                (error) => reply.postMessage(error, []),
-                () => reply.postMessage("failed", []),
-              );
-              return;
-            }
-            if (typeof data?.url !== "string" || !isWebUrl(data.url)) return;
-            void openLink(data.url, {
-              event: { metaKey: false, ctrlKey: data.external === true },
-            }).catch(console.error);
-          },
-          { signal: controller.signal },
-        );
-        port.start();
-      }
-      frame.dataset.ready = "";
-      port.postMessage({
-        html: withBase(html, url),
-        fragment: url.hash,
-        chat:
-          threadRef && composer
-            ? `t3code://threads/${encodeURIComponent(threadRef.environmentId)}/${encodeURIComponent(threadRef.threadId)}`
-            : null,
-        links: threadRef ? (props.sandbox.includes("allow-popups") ? "file" : "render") : null,
-        values: draft?.values,
-        enabled: !!draft,
-      });
-      if (draft && draft.previous.length > 0) {
-        setHistory({
-          versions: draft.previous,
-          recover: async (id) => {
-            try {
-              await draft.recover(id);
-              delete frame.dataset.ready;
-              setHistory(undefined);
-              setNonce(randomUUID());
-            } catch {
-              failed();
-            }
-          },
-        });
-      }
-    };
-    const receive = (event: MessageEvent) => {
-      if (event.source !== frame.contentWindow || event.data !== nonce || !event.ports[0]) return;
-      view.removeEventListener("message", receive);
-      void start(event.ports[0]).catch(() => {
-        if (controller.signal.aborted) return;
-        failed();
-        setFallback(true);
-      });
-    };
-    view.addEventListener("message", receive);
-    return () => {
-      ref.current = null;
-      controller.abort();
-      view.removeEventListener("message", receive);
-    };
+      }),
+    onConflict: () =>
+      toastManager.add({
+        type: "warning",
+        timeout: 0,
+        title: gt`Another window changed this review. Your changes were saved separately.`,
+      }),
   };
+  const dress = (frame: HTMLIFrameElement) => {
+    frame.title = title;
+    frame.className = props.className ?? "";
+    frame.style.cssText = "";
+    Object.assign(frame.style, props.style);
+    frame.inert = props.inert === true;
+    frame.ariaHidden = props["aria-hidden"] ? "true" : null;
+  };
+
+  const show = useEffectEvent(
+    (element: HTMLDivElement, identity: Pick<PageSource, "id" | "revision" | "src">) =>
+      showPage({ ...identity, scope, threadRef, sandbox, allow, loading }, element, host, dress),
+  );
+  const ready = useEffectEvent((shown: Page) => shown.show(host));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- places the page's live iframe, which outlives this component, in the slot
+  useLayoutEffect(() => {
+    if (!slot.current) return;
+    const shown = show(slot.current, { id, revision, src });
+    page.current = shown;
+    ref.current = shown.frame;
+    ready(shown);
+    return () => {
+      page.current = null;
+      ref.current = null;
+      hidePage(shown);
+    };
+  }, [id, revision, src, ref]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors props onto the iframe, which React does not own
+  useLayoutEffect(() => {
+    if (!page.current) return;
+    page.current.setHost(host);
+    dress(page.current.frame);
+  });
+
   return (
     <>
-      <iframe
-        {...props}
-        sandbox={props.sandbox}
-        ref={attach}
-        srcDoc={fallback ? undefined : srcDoc}
-        onLoad={(event) => {
-          if (fallback || event.currentTarget.dataset.ready !== undefined) onLoad?.(event);
-        }}
-      />
+      <div ref={slot} className="contents" />
       {history && !props.inert ? (
         <div className="absolute right-2 bottom-2">
           <Dialog>
@@ -214,8 +132,12 @@ function DraftFrame({ scope, threadRef, ref, onLoad, ...props }: Props & { scope
                 <DialogDescription>{gt`Allow this version of ${{ file: title }} to read a saved copy’s answers and attachments? Choose a copy only if you trust the file. Your current changes will be kept separately.`}</DialogDescription>
               </DialogHeader>
               <div className="flex max-h-64 flex-col gap-1 overflow-auto">
-                {history.versions.map(({ id, time }) => (
-                  <Button key={id} variant="outline" onClick={() => void history.recover(id)}>
+                {history.versions.map(({ id: version, time }) => (
+                  <Button
+                    key={version}
+                    variant="outline"
+                    onClick={() => void history.recover(version)}
+                  >
                     {new Date(time).toLocaleString()}
                   </Button>
                 ))}
