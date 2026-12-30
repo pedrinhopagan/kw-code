@@ -1,14 +1,5 @@
 // #region kw:ctrl-thread-picker
-import {
-  settleThread,
-  confirmDeleteThread,
-  pinThread,
-  unpinThread,
-  unsnoozeThread,
-  chooseCustomSnooze,
-  snoozeThread,
-} from "../home/threadListActions.ts";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { settleThread, confirmDeleteThread } from "../home/threadListActions.ts";
 import {
   createThreadPicker,
   threadPickerAtom,
@@ -63,13 +54,6 @@ const NO_THREAD = Atom.make(null);
 const threadActions = {
   settleThread,
   confirmDeleteThread,
-  pinThread,
-  unpinThread,
-  unsnoozeThread,
-  async requestSnooze(thread: EnvironmentThreadShell) {
-    const until = await chooseCustomSnooze();
-    if (until) await snoozeThread(thread, until);
-  },
 };
 // #endregion kw:ctrl-thread-picker
 

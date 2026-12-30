@@ -109,10 +109,8 @@ class T3KeyboardCommandsView(
         event.isShiftPressed || event.isAltPressed || event.isMetaPressed) return false
       val command = when (event.keyCode) {
         KeyEvent.KEYCODE_DPAD_LEFT -> "pickerEnter"
-        KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> "pickerSettle"
+        KeyEvent.KEYCODE_DEL -> "pickerSettle"
         KeyEvent.KEYCODE_ESCAPE -> "pickerDelete"
-        KeyEvent.KEYCODE_P -> "pickerPin"
-        KeyEvent.KEYCODE_S -> "pickerSnooze"
         else -> return false
       }
       if ((!ready && command != "pickerEnter") || !enabledCommands.contains(command)) return false

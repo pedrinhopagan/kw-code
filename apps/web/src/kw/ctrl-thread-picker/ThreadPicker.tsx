@@ -22,12 +22,10 @@ import { isInsideKeybindingCapture } from "~/shortcuts/dispatcher";
 
 const CTRL_HOLD_MS = 350;
 
-type PreCommand = "settle" | "delete" | "pin" | "snooze";
+type PreCommand = "settle" | "delete";
 const preCommands = new Map<string, PreCommand>([
-  ["Enter", "settle"],
+  ["Backspace", "settle"],
   ["Escape", "delete"],
-  ["p", "pin"],
-  ["s", "snooze"],
 ] as const);
 
 const pickerKeys = new Map<string, ThreadPickerCommand>([

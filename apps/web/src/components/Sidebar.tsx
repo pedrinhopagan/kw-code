@@ -4075,20 +4075,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             case "delete":
               void removeThread(ref, thread.title, true);
               return;
-            case "pin":
-              if (thread.pinnedAt != null) attemptUnpin(ref);
-              else attemptPin(ref);
-              return;
-            case "snooze": {
-              const now = new Date().toISOString();
-              if (effectiveSnoozed(thread, { now })) attemptUnsnooze(ref);
-              else if (canSnooze(thread, { now })) {
-                void requestCustomSnooze().then((choice) => {
-                  if (choice) attemptSnooze(ref, choice);
-                });
-              }
-              return;
-            }
           }
         }}
         enabled={showThreadList && !dragState && !renamingThreadRef}

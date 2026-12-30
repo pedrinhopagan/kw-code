@@ -227,10 +227,8 @@ final class T3JumpModifierMonitor {
         }
         guard ready else { continue }
         switch code {
-        case .keyboardReturnOrEnter, .keypadEnter: return onPicker?("pickerSettle") == true
+        case .keyboardDeleteOrBackspace: return onPicker?("pickerSettle") == true
         case .keyboardEscape: return onPicker?("pickerDelete") == true
-        case .keyboardP: return onPicker?("pickerPin") == true
-        case .keyboardS: return onPicker?("pickerSnooze") == true
         default: continue
         }
       }

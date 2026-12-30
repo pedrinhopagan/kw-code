@@ -29,7 +29,7 @@ import {
 } from "./threadSearch.ts";
 import { adjacentGroupMembers, placePinnedGroups } from "./threadGroups.ts";
 // #region kw:ctrl-thread-picker
-import { canSnooze, effectiveSnoozed } from "./threadSettled.ts";
+import { effectiveSnoozed } from "./threadSettled.ts";
 // #endregion kw:ctrl-thread-picker
 import { isShownUnderParent, movedThreadCopyKeys } from "./threadShell.ts";
 import {
@@ -590,8 +590,6 @@ export const THREAD_PICKER_KEYS = [
   "pickerReady",
   "pickerSettle",
   "pickerDelete",
-  "pickerPin",
-  "pickerSnooze",
   "pickerEnter",
   "pickerUp",
   "pickerDown",
@@ -723,10 +721,6 @@ export function createThreadPicker() {
     actions: {
       settleThread(thread: EnvironmentThreadShell): unknown;
       confirmDeleteThread(thread: EnvironmentThreadShell): unknown;
-      pinThread(thread: EnvironmentThreadShell): unknown;
-      unpinThread(thread: EnvironmentThreadShell): unknown;
-      unsnoozeThread(thread: EnvironmentThreadShell): unknown;
-      requestSnooze(thread: EnvironmentThreadShell): unknown;
     },
   ) {
     switch (command) {
@@ -736,19 +730,6 @@ export function createThreadPicker() {
       case "pickerDelete":
         if (current) void actions.confirmDeleteThread(current);
         return;
-      case "pickerPin":
-        if (current)
-          void (current.pinnedAt != null
-            ? actions.unpinThread(current)
-            : actions.pinThread(current));
-        return;
-      case "pickerSnooze": {
-        if (!current) return;
-        const now = DateTime.formatIso(DateTime.nowUnsafe());
-        if (effectiveSnoozed(current, { now })) void actions.unsnoozeThread(current);
-        else if (canSnooze(current, { now })) void actions.requestSnooze(current);
-        return;
-      }
     }
     const ref = handle(command, {
       current,
