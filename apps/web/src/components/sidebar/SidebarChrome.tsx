@@ -53,6 +53,9 @@ import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUp
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+// #region kw:imports
+import { WorkflowShortcut } from "~/kw/sidebar-icon-dock/WorkflowShortcut";
+// #endregion kw:imports
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
@@ -104,6 +107,9 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
           </div>
         ) : null}
       </div>
+      {/* #region kw:sidebar-icon-dock */}
+      <WorkflowShortcut onBackdrop={backdropVariant !== null} />
+      {/* #endregion kw:sidebar-icon-dock */}
     </div>
   );
 });
@@ -131,6 +137,9 @@ export function SidebarBrandWidthProbe({
         <SidebarBrandMark onBackdrop={false} />
         {isElectron ? <div className="w-[calc(2*var(--workspace-titlebar-control-size))]" /> : null}
       </div>
+      {/* #region kw:sidebar-icon-dock */}
+      <WorkflowShortcut measureOnly />
+      {/* #endregion kw:sidebar-icon-dock */}
     </div>
   );
 }
