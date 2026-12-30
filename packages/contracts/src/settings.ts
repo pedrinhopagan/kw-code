@@ -330,7 +330,9 @@ export const DEFAULT_BROWSER_VIEWPORT: PreviewViewportSetting = FILL_PREVIEW_VIE
 export const DEFAULT_BROWSER_AUTO_SHOW_FLOATING_PREVIEW = true;
 export const BrowserLinkTarget = Schema.Literals(["system", "app"]);
 export type BrowserLinkTarget = typeof BrowserLinkTarget.Type;
-export const DEFAULT_BROWSER_LINK_TARGET: BrowserLinkTarget = "system";
+// #region kw:thread-preview
+export const DEFAULT_BROWSER_LINK_TARGET: BrowserLinkTarget = "app";
+// #endregion kw:thread-preview
 /**
  * Where a plain click opens a subagent, a side chat or a linked environment's thread: beside the
  * thread you are in, or in its place. A modified click opens it in the other one.
@@ -602,9 +604,11 @@ export const ClientSettingsSchema = Schema.Struct({
   sideThreadOpenTarget: SideThreadOpenTarget.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDE_THREAD_OPEN_TARGET)),
   ),
+  // #region kw:thread-preview
   fileLinkOpenTarget: FileLinkOpenTarget.pipe(
-    Schema.withDecodingDefault(Effect.succeed("dialog" as const)),
+    Schema.withDecodingDefault(Effect.succeed("panel" as const)),
   ),
+  // #endregion kw:thread-preview
   proactivePanelsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   showSkillsInSlashMenu: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   boringSidebarEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),

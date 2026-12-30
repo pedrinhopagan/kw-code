@@ -13,6 +13,7 @@ export function ThreadAction(props: {
   readonly tone?: "run" | "send";
   readonly disabled?: boolean;
   readonly onClick: () => void;
+  readonly onMiddleClick?: (() => void) | undefined;
 }) {
   return (
     <Tooltip>
@@ -22,6 +23,11 @@ export function ThreadAction(props: {
           aria-keyshortcuts={props.shortcut}
           aria-label={props.label}
           onClick={props.onClick}
+          onAuxClick={(event) => {
+            if (event.button !== 1 || !props.onMiddleClick) return;
+            event.preventDefault();
+            props.onMiddleClick();
+          }}
           multiline
           tone={props.tone ? "primary" : "default"}
           className={props.tone ? "min-h-8" : "min-h-7"}

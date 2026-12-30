@@ -103,7 +103,7 @@ interface ThreadDetailsPanelProps extends Pick<
   onRunBranchAgent?: ((request: BranchAgentRequest) => void) | undefined;
   // #endregion kw:branch-actions
   // #region kw:run-app
-  onRunApp?: (() => void) | undefined;
+  onRunApp?: ((external?: boolean) => void) | undefined;
   onOpenRunAppScenario?: (() => void) | undefined;
   // #endregion kw:run-app
   onOpenChanges?: () => void;

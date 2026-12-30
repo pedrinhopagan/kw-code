@@ -1,4 +1,4 @@
-import { msg } from "gt-react";
+import { msg, useMessages } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
@@ -6,22 +6,13 @@ import {
   readTerminalOutputUpdate,
   type TerminalOutputCursor,
 } from "@t3tools/client-runtime/state/terminal";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { isLoopbackHost } from "@t3tools/shared/preview";
 import { useSyncExternalStore } from "react";
 
-import {
-  resolveExternalServerUrl,
-  tunnelsEnvironmentLoopback,
-} from "~/browser/browserTargetResolver";
+import { useOpenLink } from "~/browser/useOpenLink";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import type { MessageResolver } from "~/i18n/messages";
-import { readLocalApi } from "~/localApi";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { readEnvironment } from "~/state/environments";
-import { canForwardPorts, forwardPort, forwardedUrl } from "~/state/portForwards";
-import { environmentPresentations } from "~/state/presentation";
 import { previewEnvironment } from "~/state/preview";
 import { terminalEnvironment } from "~/state/terminal";
 import {
@@ -115,66 +106,12 @@ export function getActiveRunTerminalId(threadRef: ScopedThreadRef): string | nul
   return state?.status === "running" ? state.terminalId : null;
 }
 
-function isRemoteEnvironment(environmentId: EnvironmentId): boolean {
-  const target = readEnvironment(environmentId)?.entry.target;
-  return tunnelsEnvironmentLoopback(target);
-}
-
-export async function openUrlInSystemBrowser(input: {
-  readonly environmentId: EnvironmentId;
-  readonly url: string;
-  readonly messages: MessageResolver;
-}): Promise<boolean> {
-  const { environmentId, url, messages } = input;
-  let targetUrl = url;
-  const port = extractPortFromUrl(url);
-  const remote = isRemoteEnvironment(environmentId);
-
-  if (remote && port !== null) {
-    const presentation = appAtomRegistry.get(
-      environmentPresentations.presentationAtom(environmentId),
-    );
-    if (presentation?.connection.phase === "connected" && canForwardPorts(presentation)) {
-      try {
-        const forward = await forwardPort(environmentId, port, messages);
-        targetUrl = forwardedUrl(forward, url);
-      } catch (error) {
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: messages(msg`Não foi possível encaminhar a porta ${{ port }}`),
-            description: thrownErrorMessage(error, messages) ?? String(error),
-          }),
-        );
-        return false;
-      }
-    } else {
-      targetUrl = resolveExternalServerUrl(environmentId, url);
-      try {
-        if (isLoopbackHost(new URL(targetUrl).hostname)) {
-          toastManager.add(
-            stackedThreadToast({
-              type: "error",
-              title: messages(msg`Não foi possível abrir no navegador`),
-              description: messages(
-                msg`localhost:${{ port }} roda em outro ambiente e o encaminhamento de porta não está disponível.`,
-              ),
-            }),
-          );
-          return false;
-        }
-      } catch {
-        return false;
-      }
-    }
-  } else {
-    targetUrl = resolveExternalServerUrl(environmentId, url);
-  }
-
-  const localApi = readLocalApi();
-  if (localApi) {
+export function useOpenRunApp(threadRef: ScopedThreadRef | null) {
+  const openLink = useOpenLink(threadRef);
+  const messages = useMessages();
+  return async (url: string, external = false) => {
     try {
-      await localApi.shell.openExternal(targetUrl);
+      await openLink(url, external ? { event: { button: 1, metaKey: false, ctrlKey: false } } : {});
       return true;
     } catch (error) {
       toastManager.add(
@@ -186,9 +123,7 @@ export async function openUrlInSystemBrowser(input: {
       );
       return false;
     }
-  }
-  window.open(targetUrl, "_blank", "noopener,noreferrer");
-  return true;
+  };
 }
 
 function buildReadyDescription(meta: RunAppTerminalMeta | null): string | undefined {
@@ -213,6 +148,7 @@ export function watchRunAppTerminal(input: {
   readonly threadRef: ScopedThreadRef;
   readonly terminalId: string;
   readonly fallbackPath: string | null;
+  readonly openUrl: (url: string) => Promise<boolean>;
   readonly messages: MessageResolver;
   readonly initialStep: string;
 }): () => void {
@@ -273,7 +209,7 @@ export function watchRunAppTerminal(input: {
       ...(latestMeta?.summary ? { summary: latestMeta.summary } : {}),
     });
     const description = buildReadyDescription(latestMeta);
-    void openUrlInSystemBrowser({ environmentId, url, messages }).then((ok) => {
+    void input.openUrl(url).then((ok) => {
       if (!ok) return;
       toastManager.add({
         type: "success",

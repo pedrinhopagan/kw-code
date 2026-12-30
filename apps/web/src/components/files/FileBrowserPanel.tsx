@@ -1,3 +1,7 @@
+// #region kw:imports
+import { middleClickedFilePath, isHtmlDocument } from "~/kw/thread-preview/html";
+import { useOpenBrowserFile } from "~/kw/thread-preview/useOpenBrowserFile";
+// #endregion kw:imports
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { projectEntryPath, projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { contextMenuSourceOf } from "../../contextMenuSource";
@@ -204,6 +208,9 @@ export default function FileBrowserPanel({
   const composerRef = useComposerHandleContext();
   const view = useOwnerWindow();
   const fileContextMenu = useFileContextMenu(environmentId);
+  // #region kw:thread-preview
+  const openBrowserFile = useOpenBrowserFile(environmentId);
+  // #endregion kw:thread-preview
   const downloadFile = useFileDownload(environmentId);
   const copyFile = useFileCopy(environmentId);
   const {
@@ -781,6 +788,25 @@ export default function FileBrowserPanel({
           model={model}
           aria-label={gt`${{ projectName }} files`}
           className="min-h-0 flex-1 overflow-hidden"
+          // #region kw:thread-preview
+          onAuxClickCapture={(event) => {
+            const filePath = middleClickedFilePath(event);
+            if (!filePath || entryKindsRef.current.get(filePath) !== "file") return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (!isHtmlDocument(filePath)) {
+              if (fileContextMenu.capabilities.canOpenDefault)
+                openBrowserFile(cwd, filePath, async () => hostEntryPath(filePath))?.();
+              return;
+            }
+            void fileContextMenu.activate("open", {
+              environmentId,
+              filePath,
+              workspaceRoot: cwd,
+              isDirectory: false,
+            });
+          }}
+          // #endregion kw:thread-preview
           onClickCapture={(event) => {
             if (
               event.defaultPrevented ||

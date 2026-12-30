@@ -235,6 +235,7 @@ export function BrowserDocumentFrame(props: {
       // #region kw:thread-preview
       src={pageSrc}
       draftScope={props.draftScope}
+      threadRef={props.threadRef}
       // #endregion kw:thread-preview
       title={props.title}
     />
@@ -296,6 +297,7 @@ function postMessageFrom(view: Window, target: Window, message: unknown) {
 // painted, so no blank frame shows and the reader keeps their place.
 function FileDocument(props: {
   // #region kw:thread-preview
+  readonly threadRef?: ScopedThreadRef | undefined;
   readonly draftScope?: string | undefined;
   // #endregion kw:thread-preview
   readonly documentKey: string;
@@ -364,6 +366,7 @@ function FileDocument(props: {
           // #region kw:thread-preview
           <HtmlFrame
             scope={props.draftScope}
+            threadRef={props.threadRef}
             // #endregion kw:thread-preview
             key={revision.key}
             ref={revision === next ? nextFrame : shownFrame}
@@ -619,6 +622,7 @@ export function HtmlRenderDocument(props: {
       {/* #region kw:thread-preview */}
       <HtmlFrame
         scope={props.draftScope}
+        threadRef={props.threadRef}
         // #endregion kw:thread-preview
         ref={frameRef}
         src={src}

@@ -42,6 +42,9 @@ interface MarkdownFileLinkProps {
   targetPath: string;
   iconPath: string;
   isAppBundle?: boolean;
+  // #region kw:thread-preview
+  middleClickAction?: "open" | (() => void) | undefined;
+  // #endregion kw:thread-preview
   workspaceRelativePath: string | null;
   panelPath: string | null;
   label: string;
@@ -75,6 +78,9 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   targetPath,
   iconPath,
   isAppBundle = false,
+  // #region kw:thread-preview
+  middleClickAction,
+  // #endregion kw:thread-preview
   workspaceRelativePath,
   panelPath,
   label,
@@ -380,7 +386,15 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   };
   const preventMiddleClick = (event: ReactMouseEvent<HTMLElement>) => {
     // Middle-clicking an <a> skips onClick and would open href as a broken app route.
-    if (event.button === 1) event.preventDefault();
+    // #region kw:thread-preview
+    if (event.button !== 1 || event.defaultPrevented) return;
+    event.preventDefault();
+    if (middleClickAction) {
+      event.stopPropagation();
+      if (middleClickAction === "open") handleOpenInEditor();
+      else middleClickAction();
+    }
+    // #endregion kw:thread-preview
   };
 
   const tooltipContent = (
@@ -488,6 +502,9 @@ function areMarkdownFileLinkPropsEqual(
     previous.theme === next.theme &&
     previous.threadRef === next.threadRef &&
     previous.isAppBundle === next.isAppBundle &&
+    // #region kw:thread-preview
+    previous.middleClickAction === next.middleClickAction &&
+    // #endregion kw:thread-preview
     previous.onOpen === next.onOpen &&
     previous.onOpenInPanel === next.onOpenInPanel &&
     previous.resolveOpenInDiff === next.resolveOpenInDiff &&

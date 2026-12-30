@@ -3,13 +3,33 @@
   const nonce = document.currentScript.dataset.preview;
   window.addEventListener("load", () => parent.postMessage(nonce, "*", [port2]), { once: true });
 
-  host.onmessage = ({ data: { html, values, fragment, enabled } }) => {
+  host.onmessage = ({ data: { html, values, fragment, enabled, links } }) => {
     document.open();
     if (fragment) location.hash = fragment;
+    if (links) {
+      if (links === "file") window.addEventListener("click", openLink);
+      window.addEventListener("auxclick", openLink);
+    }
     if (enabled) install(values);
     document.write(html);
     document.close();
   };
+
+  function openLink(event) {
+    if (!event.isTrusted || event.defaultPrevented || event.button > 1) return;
+    const link = event.composedPath().find((node) => node.matches?.("a[href]:not([download])"));
+    const href = link?.getAttribute("href")?.trim();
+    if (!href || !/^https?:\/\//i.test(href)) return;
+    event.preventDefault();
+    host.postMessage(
+      {
+        url: href,
+        external:
+          event.button === 1 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey,
+      },
+      [],
+    );
+  }
 
   function install(values) {
     const pending = new Map();

@@ -1,4 +1,5 @@
 // #region kw:imports
+import { canMiddleClickTerminalLink, useTerminalFileLink } from "~/kw/thread-preview/terminalLinks";
 import { isBranchAgentTerminal } from "~/kw/branch-actions/branchAgentWatch";
 import { isRunAppTerminal } from "~/kw/run-app/runApp.logic";
 // #endregion kw:imports
@@ -648,6 +649,9 @@ function TerminalSessionViewport({
     availableEditors ?? [],
     worktreePath ?? cwd,
   );
+  // #region kw:thread-preview
+  const openFileLink = useEffectEvent(useTerminalFileLink(threadRef, cwd));
+  // #endregion kw:thread-preview
   const openTerminalPath = useEffectEvent((target: string) => openInPreferredEditor(target));
   const openPreview = useAtomCommand(previewEnvironment.open, {
     reportFailure: false,
@@ -813,6 +817,9 @@ function TerminalSessionViewport({
         onResize: (cols, rows) => void resizeTerminal(cols, rows),
         onSelectionChange: () => {},
         beforeKey: (event) => handleBeforeKey(event),
+        // #region kw:thread-preview
+        canMiddleClickLink: canMiddleClickTerminalLink,
+        // #endregion kw:thread-preview
         onLinkActivate: (text, event) => handleLinkActivate(text, event),
         canActivateLink: (text) => canActivateTerminalLink(text),
         validateLink: (text) => validateTerminalLink(text),
@@ -1269,7 +1276,10 @@ function TerminalSessionViewport({
             fallbackToBrowser();
             return;
           }
-          void openLinkInPreview(text, event.metaKey || event.ctrlKey, fallbackToBrowser).catch(
+          // #region kw:thread-preview
+          const external = event.button === 1 || event.metaKey || event.ctrlKey;
+          void openLinkInPreview(text, external, fallbackToBrowser).catch(
+            // #endregion kw:thread-preview
             (error: unknown) => {
               toastManager.add(
                 stackedThreadToast({
@@ -1285,6 +1295,9 @@ function TerminalSessionViewport({
           return;
         }
         const target = resolveTerminalLinkTarget(text, cwd, readHostname(), readHomeDirectory());
+        // #region kw:thread-preview
+        if (openFileLink(target, event)) return;
+        // #endregion kw:thread-preview
         void (async () => {
           const result = await openTerminalPath(target);
           if (result._tag === "Success" || isAtomCommandInterrupted(result)) {

@@ -257,7 +257,9 @@ import { MarkdownExternalLinkContent } from "./chat/MarkdownExternalLink";
 // #region kw:imports
 import { parseComposerProjectLink } from "@t3tools/shared/composerTrigger";
 import { ProjectMentionChip } from "~/kw/project-mentions/ProjectMentionChip";
+import { isWebUrl } from "@t3tools/shared/url";
 import { isHtmlDocument } from "~/kw/thread-preview/html";
+import { useOpenBrowserFile } from "~/kw/thread-preview/useOpenBrowserFile";
 // #endregion kw:imports
 import { MarkdownFileLink } from "./chat/MarkdownFileLink";
 import { canUseMarkdownFileShellActions } from "./chat/MarkdownFileLink.logic";
@@ -844,6 +846,9 @@ function useChatMarkdownState(
   const canOperatePreview = useEnvironmentScope(environmentId, AuthPreviewOperateScope);
   const isClientHost = useAtomValue(clientHostEnvironmentAtom(environmentId));
   const remoteOpen = useRemoteOpenResolution(environmentId);
+  // #region kw:thread-preview
+  const openBrowserFile = useOpenBrowserFile(environmentId);
+  // #endregion kw:thread-preview
   const downloadFile = useFileDownload(environmentId);
   const copyFile = useFileCopy(environmentId);
   const canUseShellActions =
@@ -1320,6 +1325,17 @@ function useChatMarkdownState(
         theme={resolvedTheme}
         threadRef={threadRef}
         // #region kw:thread-preview
+        middleClickAction={
+          canOpenHtmlExternally
+            ? "open"
+            : isClientHost && cwd
+              ? openBrowserFile(
+                  cwd,
+                  fileLinkMeta.filePath,
+                  async () => (await resolveHostPath()).absolutePath,
+                )
+              : undefined
+        }
         onOpen={
           canOpenApp || canOpenHtmlExternally
             ? async () =>
@@ -1917,7 +1933,10 @@ const CHAT_MARKDOWN_COMPONENTS = {
             if (
               event.button !== 1 ||
               !href ||
-              !((isElectron && isLocalEditorFileHref(href)) || loopbackWebPort(href) !== null)
+              // #region kw:thread-preview
+              event.defaultPrevented ||
+              !((isElectron && isLocalEditorFileHref(href)) || isWebUrl(href))
+              // #endregion kw:thread-preview
             )
               return;
             event.preventDefault();

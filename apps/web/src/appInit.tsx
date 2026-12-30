@@ -1,3 +1,6 @@
+// #region kw:imports
+import { adoptThreadLinkDefaults } from "~/kw/thread-preview/linkDefaults";
+// #endregion kw:imports
 import {
   scopedThreadKey,
   scopeProjectRef,
@@ -325,6 +328,9 @@ export function startAppServices(): AppRouter {
   startThemeBackground();
   startBrowserChromeThemeSync(router);
   startDefaultThemeAdoption();
+  // #region kw:thread-preview
+  void adoptThreadLinkDefaults().catch(console.error);
+  // #endregion kw:thread-preview
   startModelPreferencesMigration();
   startFollowingWorkspaceDefaults();
   startGitHubStarPromptSync();

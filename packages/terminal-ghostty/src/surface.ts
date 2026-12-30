@@ -639,6 +639,9 @@ export interface GhosttyTerminalSurfaceOptions {
   readonly onSelectionChange: () => void;
   readonly beforeKey: (event: KeyboardEvent) => boolean;
   readonly onLinkActivate: (text: string, event: MouseEvent) => void;
+  // #region kw:thread-preview
+  readonly canMiddleClickLink?: (text: string) => boolean;
+  // #endregion kw:thread-preview
   readonly canActivateLink?: (text: string) => boolean;
   readonly validateLink?: (text: string) => Promise<boolean>;
   /**
@@ -1838,14 +1841,22 @@ export class GhosttyTerminalSurface {
       this.captureCanvasPress(event);
       return;
     }
-    if (event.button === 1 && isMiddleClickPastePlatform()) {
-      // Keep pointerdown uncancelled so compatibility mousedown activates the split pane.
-      this.middleClickHandled = this.host.primaryPasteEnabled() && this.pasteTerminalSelection();
-      return;
-    }
-    if (!isTerminalPrimaryPress(event)) return;
-    const clickCount = this.recordSelectionClick(event);
+    // #region kw:thread-preview
+    const middle = event.button === 1;
+    if (!middle && !isTerminalPrimaryPress(event)) return;
     const link = this.linkAt(event.clientX, event.clientY, true);
+    if (middle) {
+      if (!link || event.shiftKey || !this.options.canMiddleClickLink?.(link.text)) {
+        if (isMiddleClickPastePlatform()) {
+          this.middleClickHandled =
+            this.host.primaryPasteEnabled() && this.pasteTerminalSelection();
+        }
+        return;
+      }
+      this.middleClickHandled = true;
+    }
+    const clickCount = middle ? 1 : this.recordSelectionClick(event);
+    // #endregion kw:thread-preview
     if (link && !event.shiftKey && clickCount === 1) {
       event.preventDefault();
       event.stopPropagation();

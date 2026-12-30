@@ -35,7 +35,7 @@ import {
   getActiveRunTerminalId,
   setRunAppThreadState,
   getRememberedRunRoute,
-  openUrlInSystemBrowser,
+  useOpenRunApp,
   watchRunAppTerminal,
 } from "./runAppWatch";
 
@@ -71,12 +71,13 @@ export function useRunAppRunner(input: RunAppRunnerInput) {
   const gt = useGT();
   const messages = useMessages();
   const view = useOwnerWindow();
+  const openUrl = useOpenRunApp(input.threadRef);
   const [scenarioOpen, setScenarioOpen] = useState(false);
   const serverConfigs = useServerConfigs();
   const providersByEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
   const storeEnsureTerminal = useTerminalUiStateStore((state) => state.ensureTerminal);
 
-  const launch = async (mode: RunAppMode, scenario?: string) => {
+  const launch = async (mode: RunAppMode, scenario?: string, external = false) => {
     const {
       enabled,
       environmentId,
@@ -115,11 +116,7 @@ export function useRunAppRunner(input: RunAppRunnerInput) {
       if (best) {
         const rememberedRoute = getRememberedRunRoute(threadRef);
         const targetUrl = mergeServerUrlWithPath(best.url, rememberedRoute);
-        const opened = await openUrlInSystemBrowser({
-          environmentId,
-          url: targetUrl,
-          messages,
-        });
+        const opened = await openUrl(targetUrl, external);
         if (opened) {
           toastManager.add({
             type: "info",
@@ -200,13 +197,14 @@ export function useRunAppRunner(input: RunAppRunnerInput) {
       threadRef,
       terminalId,
       fallbackPath,
+      openUrl: (url) => openUrl(url, external),
       messages,
       initialStep,
     });
   };
 
-  const runAuto = useStableCallback(() => {
-    void launch("auto");
+  const runAuto = useStableCallback((external?: boolean) => {
+    void launch("auto", undefined, external);
   });
 
   const runWithScenario = useStableCallback((scenario: string) => {

@@ -18,12 +18,23 @@ export function useFileUrl(environmentId: EnvironmentId | null) {
     refresh: true,
   });
   if (!canReadFiles || environmentId === null) return null;
-  return async (cwd: string, path: string) => {
+  // #region kw:thread-preview
+  return async (cwd: string, path: string, disposition: "inline" | "attachment" = "attachment") => {
+    // #endregion kw:thread-preview
     const httpBaseUrl = readPreparedConnection(environmentId)?.httpBaseUrl;
     if (!httpBaseUrl) throw new Error(gt`Reconnect to the environment and try again.`);
     const result = await createUrl({
       environmentId,
-      input: { resource: { _tag: "draft-workspace-file", cwd, path, disposition: "attachment" } },
+      // #region kw:thread-preview
+      input: {
+        resource: {
+          _tag: "draft-workspace-file",
+          cwd,
+          path,
+          ...(disposition === "attachment" ? { disposition } : {}),
+        },
+      },
+      // #endregion kw:thread-preview
     });
     if (result._tag === "Failure") throw squashAtomCommandFailure(result);
     const url = resolveAssetUrl(httpBaseUrl, result.value.relativeUrl);

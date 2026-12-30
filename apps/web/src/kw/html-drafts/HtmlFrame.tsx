@@ -1,3 +1,7 @@
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { isWebUrl } from "@t3tools/shared/url";
+import { useOpenLink } from "~/browser/useOpenLink";
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
 import {
   FILE_PREVIEW_SCROLL_SCRIPT,
@@ -27,6 +31,7 @@ type Props = ComponentPropsWithoutRef<"iframe"> & {
   sandbox: "allow-scripts allow-forms" | "allow-scripts allow-forms allow-popups allow-downloads";
   ref: RefObject<HTMLIFrameElement | null>;
   scope: string | undefined;
+  threadRef?: ScopedThreadRef | undefined;
 };
 
 function original(html: string) {
@@ -55,13 +60,15 @@ function withBase(html: string, url: URL) {
   return html.slice(0, at) + '<base href="' + base + '">' + html.slice(at);
 }
 
-export function HtmlFrame({ scope, ...props }: Props) {
+export function HtmlFrame({ scope, threadRef, ...props }: Props) {
   if (!scope || props.src.startsWith("data:")) return <iframe {...props} sandbox={props.sandbox} />;
-  return <DraftFrame key={scope} scope={scope} {...props} />;
+  return <DraftFrame key={scope} scope={scope} threadRef={threadRef} {...props} />;
 }
 
-function DraftFrame({ scope, ref, onLoad, ...props }: Props & { scope: string }) {
+function DraftFrame({ scope, threadRef, ref, onLoad, ...props }: Props & { scope: string }) {
   const gt = useGT();
+  const openLink = useStableCallback(useOpenLink(threadRef));
+  const hasThread = threadRef !== undefined;
   const [nonce, setNonce] = useState(randomUUID);
   const [fallback, setFallback] = useState(false);
   const [history, setHistory] = useState<{
@@ -106,10 +113,30 @@ function DraftFrame({ scope, ref, onLoad, ...props }: Props & { scope: string })
         });
       };
       draft?.connect(port, failed, conflict);
+      if (hasThread) {
+        port.addEventListener(
+          "message",
+          ({ data }) => {
+            if (typeof data?.url !== "string" || !isWebUrl(data.url)) return;
+            if (
+              frame.ownerDocument.activeElement !== frame ||
+              frame.inert ||
+              !view.navigator.userActivation.isActive
+            )
+              return;
+            void openLink(data.url, {
+              event: { metaKey: false, ctrlKey: data.external === true },
+            }).catch(console.error);
+          },
+          { signal: controller.signal },
+        );
+        port.start();
+      }
       frame.dataset.ready = "";
       port.postMessage({
         html: withBase(html, url),
         fragment: url.hash,
+        links: hasThread ? (props.sandbox.includes("allow-popups") ? "file" : "render") : null,
         values: draft?.values,
         enabled: !!draft,
       });

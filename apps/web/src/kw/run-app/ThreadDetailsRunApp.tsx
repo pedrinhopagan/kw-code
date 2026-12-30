@@ -1,6 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { useGT, useMessages } from "gt-react";
+import { useGT } from "gt-react";
 import {
   AlertCircleIcon,
   CheckIcon,
@@ -24,23 +24,19 @@ import { useThreadDiscoveredPorts } from "~/portDiscoveryState";
 import { useTerminalUiStateStore } from "~/terminalUiStateStore";
 import { ThreadAction } from "../ThreadAction";
 import { RunAppModelPicker } from "./RunAppModelPicker";
-import {
-  clearRunAppThreadState,
-  openUrlInSystemBrowser,
-  useRunAppThreadState,
-} from "./runAppWatch";
+import { clearRunAppThreadState, useOpenRunApp, useRunAppThreadState } from "./runAppWatch";
 import { useRunAppModelChoice } from "./useRunAppModel";
 
 export function ThreadDetailsRunApp(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly projectId: ProjectId | null;
-  readonly onRunApp: () => void;
+  readonly onRunApp: (external?: boolean) => void;
   readonly onOpenRunAppScenario?: (() => void) | undefined;
 }) {
   const gt = useGT();
-  const messages = useMessages();
   const threadRef = scopeThreadRef(props.environmentId, props.threadId);
+  const openUrl = useOpenRunApp(threadRef);
   const [modelChoice, setModelChoice] = useRunAppModelChoice(props.environmentId);
   const [copiedKey, setCopiedKey] = useState<"login" | "error" | null>(null);
   const runState = useRunAppThreadState(threadRef);
@@ -110,7 +106,8 @@ export function ThreadDetailsRunApp(props: {
                 <PlayIcon className="fill-current" aria-hidden />
               )
             }
-            onClick={isRunning ? () => openTerminal(runState.terminalId) : props.onRunApp}
+            onClick={isRunning ? () => openTerminal(runState.terminalId) : () => props.onRunApp()}
+            onMiddleClick={hasLiveServer && !isRunning ? () => props.onRunApp(true) : undefined}
           />
           {props.onOpenRunAppScenario ? (
             <SharedTooltipTrigger
@@ -145,13 +142,12 @@ export function ThreadDetailsRunApp(props: {
               <button
                 type="button"
                 className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-left font-medium text-foreground hover:underline"
-                onClick={() =>
-                  void openUrlInSystemBrowser({
-                    environmentId: props.environmentId,
-                    url: runState.url,
-                    messages,
-                  })
-                }
+                onClick={() => void openUrl(runState.url)}
+                onAuxClick={(event) => {
+                  if (event.button !== 1) return;
+                  event.preventDefault();
+                  void openUrl(runState.url, true);
+                }}
               >
                 <ExternalLinkIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
                 <span dir="ltr" className="truncate font-mono text-2xs">
@@ -266,7 +262,7 @@ export function ThreadDetailsRunApp(props: {
                 part="meta"
                 tone="primary"
                 className="ms-auto h-5 shrink-0"
-                onClick={props.onRunApp}
+                onClick={() => props.onRunApp()}
               >
                 <RotateCcwIcon className="size-3 shrink-0" aria-hidden />
                 <span>{gt`Tentar de novo`}</span>
