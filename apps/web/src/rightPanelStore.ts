@@ -1,3 +1,6 @@
+// #region kw:imports
+import { isHtmlDocument } from "~/kw/thread-preview/html";
+// #endregion kw:imports
 import {
   parseScopedThreadKey,
   scopedThreadKey,
@@ -1401,6 +1404,9 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             return {
               ...current,
               isOpen: true,
+              // #region kw:thread-preview
+              ...(tabMode === "kept" && isHtmlDocument(relativePath) ? { maximized: true } : {}),
+              // #endregion kw:thread-preview
               activeSurfaceId: surface.id,
               surfaces: existing
                 ? withoutStandaloneExplorer.map((entry) =>
@@ -1486,7 +1492,13 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               (surface) => surface.kind !== "files",
             );
             return upsertSurface(
-              { ...current, surfaces: withoutStandaloneExplorer },
+              // #region kw:thread-preview
+              {
+                ...current,
+                surfaces: withoutStandaloneExplorer,
+                ...(isHtmlDocument(attachment) ? { maximized: true } : {}),
+              },
+              // #endregion kw:thread-preview
               attachmentSurface(attachment),
             );
           }),

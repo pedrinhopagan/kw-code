@@ -1,3 +1,6 @@
+// #region kw:imports
+import { isHtmlDocument } from "~/kw/thread-preview/html";
+// #endregion kw:imports
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { EditorId } from "@t3tools/contracts/editor";
@@ -99,6 +102,9 @@ export function openFileLinkFromChat(
 ): void {
   const panels = useRightPanelStore.getState();
   if (
+    // #region kw:thread-preview
+    isHtmlDocument(relativePath) ||
+    // #endregion kw:thread-preview
     getClientSettings().fileLinkOpenTarget === "panel" ||
     relativePath === "." ||
     /[\\/]$/.test(relativePath)

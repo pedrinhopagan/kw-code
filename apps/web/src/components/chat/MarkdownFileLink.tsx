@@ -42,9 +42,6 @@ interface MarkdownFileLinkProps {
   targetPath: string;
   iconPath: string;
   isAppBundle?: boolean;
-  // #region kw:html-system-browser
-  primaryOpensExternally?: boolean;
-  // #endregion kw:html-system-browser
   workspaceRelativePath: string | null;
   panelPath: string | null;
   label: string;
@@ -78,9 +75,6 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   targetPath,
   iconPath,
   isAppBundle = false,
-  // #region kw:html-system-browser
-  primaryOpensExternally = false,
-  // #endregion kw:html-system-browser
   workspaceRelativePath,
   panelPath,
   label,
@@ -374,9 +368,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   const handlePrimaryClick = (event: ReactMouseEvent<HTMLElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    // #region kw:html-system-browser
-    if (onOpen && (primaryOpensExternally || shouldOpenMarkdownFileLinkInEditor(event))) {
-      // #endregion kw:html-system-browser
+    if (onOpen && shouldOpenMarkdownFileLinkInEditor(event)) {
       handleOpenInEditor();
       return;
     }
@@ -496,9 +488,6 @@ function areMarkdownFileLinkPropsEqual(
     previous.theme === next.theme &&
     previous.threadRef === next.threadRef &&
     previous.isAppBundle === next.isAppBundle &&
-    // #region kw:html-system-browser
-    previous.primaryOpensExternally === next.primaryOpensExternally &&
-    // #endregion kw:html-system-browser
     previous.onOpen === next.onOpen &&
     previous.onOpenInPanel === next.onOpenInPanel &&
     previous.resolveOpenInDiff === next.resolveOpenInDiff &&

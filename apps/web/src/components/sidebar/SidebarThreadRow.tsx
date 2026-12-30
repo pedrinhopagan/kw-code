@@ -1,3 +1,6 @@
+// #region kw:imports
+import { ThreadPanelIndicator } from "~/kw/thread-preview/ThreadPanelIndicator";
+// #endregion kw:imports
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -1744,6 +1747,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         return (
           <>
             {title}
+            {/* #region kw:thread-preview */}
+            <ThreadPanelIndicator threadRef={threadRef} />
+            {/* #endregion kw:thread-preview */}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
                 <T>Regenerating title</T>
@@ -2016,6 +2022,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {outline && shows("projectIcon") ? projectFavicon : null}
             {draftIndicator}
             {title}
+            {/* #region kw:thread-preview */}
+            <ThreadPanelIndicator threadRef={threadRef} />
+            {/* #endregion kw:thread-preview */}
             {outline ? (
               // The title keeps most of the line: a long machine name truncates first.
               <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
@@ -2580,6 +2589,9 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
                 <ActivityShimmerOverlay className="truncate">{thread.title}</ActivityShimmerOverlay>
               ) : null}
             </span>
+            {/* #region kw:thread-preview */}
+            <ThreadPanelIndicator threadRef={threadRef} />
+            {/* #endregion kw:thread-preview */}
             <span id={`${props.resultId}-pr`} className="contents">
               <ThreadSearchPullRequestNumber
                 thread={thread}

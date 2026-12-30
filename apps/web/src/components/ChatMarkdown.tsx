@@ -257,6 +257,7 @@ import { MarkdownExternalLinkContent } from "./chat/MarkdownExternalLink";
 // #region kw:imports
 import { parseComposerProjectLink } from "@t3tools/shared/composerTrigger";
 import { ProjectMentionChip } from "~/kw/project-mentions/ProjectMentionChip";
+import { isHtmlDocument } from "~/kw/thread-preview/html";
 // #endregion kw:imports
 import { MarkdownFileLink } from "./chat/MarkdownFileLink";
 import { canUseMarkdownFileShellActions } from "./chat/MarkdownFileLink.logic";
@@ -1272,14 +1273,14 @@ function useChatMarkdownState(
       isClientHost &&
       canOperateHost &&
       availableEditors.includes("file-manager");
-    // #region kw:html-system-browser
-    const opensInSystemBrowser =
+    // #region kw:thread-preview
+    const canOpenHtmlExternally =
       environmentId !== null &&
       isClientHost &&
       canOperateHost &&
       availableEditors.includes("file-manager") &&
-      /\.html?$/i.test(fileLinkMeta.filePath);
-    // #endregion kw:html-system-browser
+      isHtmlDocument(fileLinkMeta.filePath);
+    // #endregion kw:thread-preview
     const mediaPath = mediaSource ?? fileLinkMeta.filePath;
     const canPreviewMedia =
       mediaMimeTypeFromExtension(
@@ -1303,9 +1304,6 @@ function useChatMarkdownState(
             : fileLinkMeta.filePath
         }
         isAppBundle={isAppBundle}
-        // #region kw:html-system-browser
-        primaryOpensExternally={opensInSystemBrowser}
-        // #endregion kw:html-system-browser
         workspaceRelativePath={fileLinkMeta.workspaceRelativePath}
         panelPath={isAppBundle ? null : panelPath}
         label={fileLinkLabel(
@@ -1321,9 +1319,9 @@ function useChatMarkdownState(
         copyMarkdown={copyMarkdown}
         theme={resolvedTheme}
         threadRef={threadRef}
-        // #region kw:html-system-browser
+        // #region kw:thread-preview
         onOpen={
-          canOpenApp || opensInSystemBrowser
+          canOpenApp || canOpenHtmlExternally
             ? async () =>
                 openInEditor({
                   environmentId,
@@ -1336,7 +1334,7 @@ function useChatMarkdownState(
                   )
               : undefined
         }
-        // #endregion kw:html-system-browser
+        // #endregion kw:thread-preview
         resolveDragPath={async () =>
           resolvePathLinkTarget((await resolveHostPath()).absolutePath, cwd ?? "")
         }
@@ -1350,15 +1348,15 @@ function useChatMarkdownState(
             ? () => openMarkdownMedia(mediaPath, async () => (await resolveHostPath()).absolutePath)
             : undefined
         }
-        // #region kw:html-system-browser
+        // #region kw:thread-preview
         openInEditorMenuLabel={
           canOpenApp
             ? gt`Open app`
-            : opensInSystemBrowser
-              ? gt`Abrir no navegador padrão`
+            : canOpenHtmlExternally
+              ? gt`Open in browser`
               : preferredEditorMenuLabel
         }
-        // #endregion kw:html-system-browser
+        // #endregion kw:thread-preview
         onReveal={
           canUseShellActions && revealInFileManagerLabel !== undefined
             ? async () => revealFileInFileManager((await resolveHostPath()).absolutePath)

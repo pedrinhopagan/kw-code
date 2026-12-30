@@ -1,3 +1,6 @@
+// #region kw:imports
+import { usePageExplorer } from "~/kw/thread-preview/usePageExplorer";
+// #endregion kw:imports
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type FileTabMode, useRightPanelStore } from "~/rightPanelStore";
 import {
@@ -1712,7 +1715,11 @@ function FilePreviewPanelContent({
   });
   // Everything preview-related keys off previewPath; a folder has no preview.
   const previewPath = isFolder ? null : relativePath;
-  const [explorerOpen, setExplorerOpen] = useState(() => !dialog && initialExplorerOpen());
+  // #region kw:thread-preview
+  const pageExplorer = usePageExplorer(threadRef, isHtml);
+  const [panelExplorerOpen, setExplorerOpen] = useState(() => !dialog && initialExplorerOpen());
+  const explorerOpen = pageExplorer?.open ?? panelExplorerOpen;
+  // #endregion kw:thread-preview
   const [selectedFiles, setSelectedFiles] = useState<readonly string[]>([]);
   const [savingFiles, setSavingFiles] = useState<readonly string[] | null>(null);
   const [documentActionsSlot, setDocumentActionsSlot] = useState<HTMLElement | null>(null);
@@ -1965,6 +1972,9 @@ function FilePreviewPanelContent({
   }, [breadcrumbPath, breadcrumbTrail, canReadFiles]);
 
   const toggleExplorer = () => {
+    // #region kw:thread-preview
+    if (pageExplorer) return pageExplorer.toggle();
+    // #endregion kw:thread-preview
     setExplorerOpen((current) => {
       const next = !current;
       if (dialog) return next;
