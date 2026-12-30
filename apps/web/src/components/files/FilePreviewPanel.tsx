@@ -448,6 +448,9 @@ export function WorkspaceBrowserPreview(props: {
   return (
     <BrowserDocumentFrame
       src={`${url}${revisionSuffix}`}
+      // #region kw:thread-preview
+      draftScope={JSON.stringify([props.environmentId, "file", props.absolutePath])}
+      // #endregion kw:thread-preview
       documentKey={`${documentId}:${revision}${pdf ? "" : `:${frame?.renewAt}:${frame?.reconnects}`}`}
       documentId={documentId}
       reconnects={reconnects}

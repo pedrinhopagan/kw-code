@@ -13435,5 +13435,9 @@
   "bd161917a46ed556": "Umgebung und Datenbank dieser Unterhaltung starten oder vorbereiten (Alt+R)",
   "ae27cb88fa5ea03e": "Umgebung",
   "cce5675f6c555a8a": "Szenario festlegen",
-  "3b189f1da642deaf": "Beschreibe die Testdaten, die beim Öffnen der App vorhanden sein sollen."
+  "3b189f1da642deaf": "Beschreibe die Testdaten, die beim Öffnen der App vorhanden sein sollen.",
+  "7394d53cd8309e50": "HTML-Änderungen konnten nicht gespeichert werden",
+  "a36eced79feaa63c": "Ein anderes Fenster hat diese Überprüfung geändert. Deine Änderungen wurden separat gespeichert.",
+  "c7140623791e9fd6": "Änderungen wiederherstellen",
+  "f6c8c81691dd062a": ["Darf diese Version von ", ["file"], " die Antworten und Anhänge einer gespeicherten Kopie lesen? Wähle nur eine Kopie aus, wenn du der Datei vertraust. Deine aktuellen Änderungen bleiben separat erhalten."]
 }

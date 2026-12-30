@@ -51,7 +51,14 @@ function ExpandedHtmlRender(
     setPage({ src: previewSrc(assetUrl.url, true), reconnects });
   }
   return (
-    <HtmlRenderDialog {...dialog} src={page.src} onComplete={() => setCompleteSrc(page.src)} />
+    // #region kw:thread-preview
+    <HtmlRenderDialog
+      {...dialog}
+      draftScope={JSON.stringify([environmentId, "attachment", dialog.htmlRender.attachmentId])}
+      src={page.src}
+      onComplete={() => setCompleteSrc(page.src)}
+    />
+    // #endregion kw:thread-preview
   );
 }
 
@@ -111,6 +118,9 @@ export function HtmlRenderFrame(props: {
       {src !== null ? (
         <>
           <HtmlRenderDocument
+            // #region kw:thread-preview
+            draftScope={JSON.stringify([props.environmentId, "attachment", attachmentId])}
+            // #endregion kw:thread-preview
             src={previewSrc(src, false)}
             title={title}
             threadRef={props.threadRef}

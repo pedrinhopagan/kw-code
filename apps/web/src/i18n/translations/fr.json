@@ -13240,5 +13240,9 @@
   "bd161917a46ed556": "Lancer ou préparer l’environnement et la base de données de cette conversation (Alt+R)",
   "ae27cb88fa5ea03e": "Environnement",
   "cce5675f6c555a8a": "Définir un scénario",
-  "3b189f1da642deaf": "Décrivez les données de test à afficher à l’ouverture de l’appli."
+  "3b189f1da642deaf": "Décrivez les données de test à afficher à l’ouverture de l’appli.",
+  "7394d53cd8309e50": "Impossible d’enregistrer les modifications du HTML",
+  "a36eced79feaa63c": "Cette révision a été modifiée dans une autre fenêtre. Vos modifications ont été enregistrées séparément.",
+  "c7140623791e9fd6": "Récupérer les modifications",
+  "f6c8c81691dd062a": ["Autoriser cette version de ", ["file"], " à lire les réponses et les pièces jointes d’une copie enregistrée ? Ne choisissez une copie que si vous faites confiance au fichier. Vos modifications actuelles seront conservées séparément."]
 }

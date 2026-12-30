@@ -13181,5 +13181,9 @@
   "bd161917a46ed556": "Iniciar o preparar el entorno y la base de datos de esta conversación (Alt+R)",
   "ae27cb88fa5ea03e": "Entorno",
   "cce5675f6c555a8a": "Definir escenario",
-  "3b189f1da642deaf": "Describe los datos de prueba que quieres ver al abrir la app."
+  "3b189f1da642deaf": "Describe los datos de prueba que quieres ver al abrir la app.",
+  "7394d53cd8309e50": "No se pudieron guardar los cambios del HTML",
+  "a36eced79feaa63c": "Otra ventana modificó esta revisión. Tus cambios se guardaron por separado.",
+  "c7140623791e9fd6": "Recuperar cambios",
+  "f6c8c81691dd062a": ["¿Permitir que esta versión de ", ["file"], " lea las respuestas y los archivos adjuntos de una copia guardada? Elige una copia solo si confías en el archivo. Se conservarán tus cambios actuales por separado."]
 }

@@ -12921,5 +12921,9 @@
   "bd161917a46ed556": "Starta eller förbered samtalets miljö och databas (Alt+R)",
   "ae27cb88fa5ea03e": "Miljö",
   "cce5675f6c555a8a": "Ange scenario",
-  "3b189f1da642deaf": "Beskriv de testdata du vill se när du öppnar appen."
+  "3b189f1da642deaf": "Beskriv de testdata du vill se när du öppnar appen.",
+  "7394d53cd8309e50": "Det gick inte att spara HTML-ändringarna",
+  "a36eced79feaa63c": "Granskningen ändrades i ett annat fönster. Dina ändringar har sparats separat.",
+  "c7140623791e9fd6": "Återställ ändringar",
+  "f6c8c81691dd062a": ["Vill du tillåta att denna version av ", ["file"], " läser svar och bilagor från en sparad kopia? Välj en kopia bara om du litar på filen. Dina aktuella ändringar sparas separat."]
 }

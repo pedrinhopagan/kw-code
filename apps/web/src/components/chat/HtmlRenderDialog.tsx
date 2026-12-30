@@ -16,6 +16,9 @@ import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 
 export function HtmlRenderDialog(props: {
+  // #region kw:thread-preview
+  readonly draftScope?: string | undefined;
+  // #endregion kw:thread-preview
   readonly onAskInSideChat?: ((text: string) => boolean) | undefined;
   readonly onCite?: ((text: string) => boolean) | undefined;
   readonly src: string;
@@ -67,6 +70,9 @@ export function HtmlRenderDialog(props: {
             <div ref={measureBox}>
               <div className="relative" style={{ zoom, height }}>
                 <HtmlRenderDocument
+                  // #region kw:thread-preview
+                  draftScope={props.draftScope}
+                  // #endregion kw:thread-preview
                   key={props.src}
                   frameRef={previewRef}
                   src={props.src}

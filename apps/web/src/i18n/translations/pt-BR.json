@@ -13141,5 +13141,9 @@
   "bd161917a46ed556": "Rodar ou preparar ambiente e banco desta conversa (Alt+R)",
   "ae27cb88fa5ea03e": "Ambiente",
   "cce5675f6c555a8a": "Definir cenário",
-  "3b189f1da642deaf": "Descreva os dados de teste que quer encontrar ao abrir o app."
+  "3b189f1da642deaf": "Descreva os dados de teste que quer encontrar ao abrir o app.",
+  "7394d53cd8309e50": "Não foi possível salvar as alterações no HTML",
+  "a36eced79feaa63c": "Outra janela alterou esta revisão. Suas mudanças foram salvas em uma cópia separada.",
+  "c7140623791e9fd6": "Recuperar alterações",
+  "f6c8c81691dd062a": ["Permitir que esta versão de ", ["file"], " leia as respostas e os anexos de uma cópia salva? Escolha uma cópia apenas se confiar no arquivo. Suas alterações atuais ficarão guardadas separadamente."]
 }

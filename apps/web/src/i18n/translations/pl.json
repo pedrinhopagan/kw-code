@@ -13995,5 +13995,9 @@
   "bd161917a46ed556": "Uruchom lub przygotuj środowisko i bazę danych tej rozmowy (Alt+R)",
   "ae27cb88fa5ea03e": "Środowisko",
   "cce5675f6c555a8a": "Ustaw scenariusz",
-  "3b189f1da642deaf": "Opisz dane testowe, które chcesz zobaczyć po otwarciu aplikacji."
+  "3b189f1da642deaf": "Opisz dane testowe, które chcesz zobaczyć po otwarciu aplikacji.",
+  "7394d53cd8309e50": "Nie udało się zapisać zmian w HTML",
+  "a36eced79feaa63c": "Ta recenzja została zmieniona w innym oknie. Twoje zmiany zapisano osobno.",
+  "c7140623791e9fd6": "Odzyskaj zmiany",
+  "f6c8c81691dd062a": ["Czy zezwolić tej wersji pliku ", ["file"], " na odczytanie odpowiedzi i załączników z zapisanej kopii? Wybierz kopię tylko wtedy, gdy ufasz plikowi. Bieżące zmiany zostaną zachowane osobno."]
 }

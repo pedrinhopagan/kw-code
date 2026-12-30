@@ -1,4 +1,5 @@
 // #region kw:imports
+import { HtmlFrame } from "~/kw/html-drafts/HtmlFrame";
 import { pagePreviewUrl } from "~/kw/thread-preview/html";
 // #endregion kw:imports
 import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@t3tools/contracts/assistantCitations";
@@ -180,6 +181,9 @@ function PdfDocumentRevision(props: {
  * the app's session or storage. PDFs use a native viewer or the lazy PDF.js fallback.
  */
 export function BrowserDocumentFrame(props: {
+  // #region kw:thread-preview
+  readonly draftScope?: string | undefined;
+  // #endregion kw:thread-preview
   readonly src: string;
   readonly title: string;
   readonly pdf: boolean;
@@ -217,6 +221,7 @@ export function BrowserDocumentFrame(props: {
       key={key}
       // #region kw:thread-preview
       src={pageSrc}
+      draftScope={props.draftScope}
       // #endregion kw:thread-preview
       title={props.title}
       threadRef={props.threadRef}
@@ -229,6 +234,7 @@ export function BrowserDocumentFrame(props: {
       documentKey={key}
       // #region kw:thread-preview
       src={pageSrc}
+      draftScope={props.draftScope}
       // #endregion kw:thread-preview
       title={props.title}
     />
@@ -289,6 +295,9 @@ function postMessageFrom(view: Window, target: Window, message: unknown) {
 // revision loads beneath the page on screen, takes its scroll position and replaces it once
 // painted, so no blank frame shows and the reader keeps their place.
 function FileDocument(props: {
+  // #region kw:thread-preview
+  readonly draftScope?: string | undefined;
+  // #endregion kw:thread-preview
   readonly documentKey: string;
   readonly src: string;
   readonly title: string;
@@ -352,7 +361,10 @@ function FileDocument(props: {
     <div className="relative min-h-0 flex-1">
       {[next, frames.shown].map((revision) =>
         revision === null ? null : (
-          <iframe
+          // #region kw:thread-preview
+          <HtmlFrame
+            scope={props.draftScope}
+            // #endregion kw:thread-preview
             key={revision.key}
             ref={revision === next ? nextFrame : shownFrame}
             src={revision.src}
@@ -383,6 +395,9 @@ function FileDocument(props: {
 
 /** Keep the initial URL while mounted; re-signing must not reload the page. */
 export function HtmlRenderDocument(props: {
+  // #region kw:thread-preview
+  readonly draftScope?: string | undefined;
+  // #endregion kw:thread-preview
   readonly onSelectionHandled?: () => void;
   readonly onAskInSideChat?: ((text: string) => boolean) | undefined;
   readonly onCite?: ((text: string) => boolean) | undefined;
@@ -601,7 +616,10 @@ export function HtmlRenderDocument(props: {
   }, [frameRef]);
   return (
     <>
-      <iframe
+      {/* #region kw:thread-preview */}
+      <HtmlFrame
+        scope={props.draftScope}
+        // #endregion kw:thread-preview
         ref={frameRef}
         src={src}
         title={props.title}

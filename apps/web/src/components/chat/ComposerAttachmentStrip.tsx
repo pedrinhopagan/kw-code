@@ -617,10 +617,16 @@ export function ComposerAttachmentFileList({
 }
 
 export function ComposerFilePreviewDialog({
+  // #region kw:thread-preview
+  environmentId,
+  // #endregion kw:thread-preview
   file,
   onRemove,
   onPreviewFileIdChange,
 }: {
+  // #region kw:thread-preview
+  readonly environmentId: EnvironmentId;
+  // #endregion kw:thread-preview
   readonly file: ComposerFileAttachment;
   readonly onRemove: (fileId: string) => void;
   readonly onPreviewFileIdChange: (fileId: string | null) => void;
@@ -641,6 +647,9 @@ export function ComposerFilePreviewDialog({
       >
         <DialogTitle className="sr-only">{file.name}</DialogTitle>
         <AttachmentFilePreview
+          // #region kw:thread-preview
+          draftScope={JSON.stringify([environmentId, "draft", file.id])}
+          // #endregion kw:thread-preview
           key={file.id}
           name={file.name}
           mimeType={file.mimeType}

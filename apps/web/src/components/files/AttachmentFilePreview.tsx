@@ -128,6 +128,9 @@ function cancelDetachedVideo(video: HTMLVideoElement | null) {
 }
 
 export function AttachmentFilePreview(props: {
+  // #region kw:thread-preview
+  draftScope?: string;
+  // #endregion kw:thread-preview
   name: string;
   mimeType: string;
   sizeBytes: number;
@@ -518,6 +521,18 @@ export function AttachmentFilePreview(props: {
     </Suspense>
   ) : kind === "pdf" || (kind === "html" && rendered) ? (
     <BrowserDocumentFrame
+      // #region kw:thread-preview
+      draftScope={
+        props.draftScope ??
+        (props.asset
+          ? JSON.stringify([
+              props.asset.environmentId,
+              attachmentId ? "attachment" : "file",
+              attachmentId ?? hostPath,
+            ])
+          : undefined)
+      }
+      // #endregion kw:thread-preview
       src={url}
       title={props.name}
       pdf={kind === "pdf"}

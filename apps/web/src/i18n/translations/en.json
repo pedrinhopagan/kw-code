@@ -12647,5 +12647,9 @@
   "bd161917a46ed556": "Rodar ou preparar ambiente e banco desta conversa (Alt+R)",
   "ae27cb88fa5ea03e": "Ambiente",
   "cce5675f6c555a8a": "Definir cenário",
-  "3b189f1da642deaf": "Descreva os dados de teste que quer encontrar ao abrir o app."
+  "3b189f1da642deaf": "Descreva os dados de teste que quer encontrar ao abrir o app.",
+  "7394d53cd8309e50": "Could not save HTML changes",
+  "a36eced79feaa63c": "Another window changed this review. Your changes were saved separately.",
+  "c7140623791e9fd6": "Recover changes",
+  "f6c8c81691dd062a": ["Allow this version of ", ["file"], " to read a saved copy’s answers and attachments? Choose a copy only if you trust the file. Your current changes will be kept separately."]
 }
