@@ -30,8 +30,7 @@ import {
 } from "./runApp.logic";
 import {
   readStoredRunAppModelChoice,
-  resolveEffectiveRunAppModelChoice,
-  resolveRunAppModelRuntime,
+  resolveRunAppCandidateRuntimes,
   supportsRunAppAgent,
 } from "./runAppModels.logic";
 import { buildRunAppTerminalEnv, runAppTerminalCommand } from "./runAppTerminal";
@@ -160,11 +159,10 @@ export function useRunAppRunner(input: RunAppRunnerInput) {
             supportsRunAppAgent,
           );
     const storedChoice = readStoredRunAppModelChoice(environmentId);
-    const effectiveChoice = resolveEffectiveRunAppModelChoice(storedChoice, entries);
-    const runtime =
+    const candidates =
       serverConfig === undefined
-        ? { driver: "", model: "", home: "" }
-        : resolveRunAppModelRuntime(effectiveChoice, entries, serverConfig.settings);
+        ? []
+        : resolveRunAppCandidateRuntimes(storedChoice, entries, serverConfig.settings);
 
     const fallbackPath =
       getRememberedRunRoute(threadRef) ??
@@ -184,7 +182,7 @@ export function useRunAppRunner(input: RunAppRunnerInput) {
       {
         env: buildRunAppTerminalEnv({
           mode,
-          runtime,
+          candidates,
           simpleScript,
           simplePath: fallbackPath,
           contextMarkdown: context.contextMarkdown,

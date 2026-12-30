@@ -19,7 +19,7 @@ Regras obrigatórias:
    - Se o app já estiver rodando fora desta thread e puder ser reutilizado diretamente sem novo processo, use "command": "".
 4. ESCOLHA PORTA LIVRE: confira as portas já ocupadas listadas no contexto para evitar conflito.
 5. SEJA RÁPIDO E BARATO: não rode suítes de testes, não faça lint/typecheck, não refatore código da feature.
-6. SAÍDA OBRIGATÓRIA: grave um JSON válido no caminho indicado em $T3_RUN_APP_MANIFEST com exatamente estas chaves:
+6. SAÍDA OBRIGATÓRIA: grave um JSON válido no arquivo exato indicado em "Caminho obrigatório do manifesto JSON" abaixo (e também em $T3_RUN_APP_MANIFEST) com exatamente estas chaves:
 {
   "command": "comando para rodar o app em primeiro plano no terminal (ou string vazia se já está rodando)",
   "cwd": "diretório relativo ou absoluto opcional (vazio = diretório atual)",
@@ -27,7 +27,7 @@ Regras obrigatórias:
   "login": "credencial de teste pronta para uso, se houver (ex.: admin@teste.local / 123456), senão string vazia",
   "summary": "1 frase curta em PT-BR do que foi reutilizado ou preparado no banco"
 }
-Depois de gravar $T3_RUN_APP_MANIFEST, responda com 1 frase curta e encerre.`;
+Na sua resposta final, inclua também o mesmo JSON e encerre.`;
 
 const RUN_APP_SHELL_SCRIPT = String.raw`cleanup_self() {
   if [ -n "$T3_RUN_APP_SELF" ]; then
@@ -95,27 +95,22 @@ PY
   exec sh -c "$T3_RUN_APP_SIMPLE_CMD"
 fi
 
-driver=$T3_RUN_APP_DRIVER
-model=$T3_RUN_APP_MODEL
-home=$T3_RUN_APP_HOME
-case "$home" in "~/"*) home=$HOME/$(printf '%s' "$home" | cut -c3-) ;; esac
-case "$driver" in
-  claudeAgent|codex) ;;
-  *)
-    if [ -n "$T3_RUN_APP_SIMPLE_CMD" ]; then
-      printf '\033[33m! Nenhum modelo Claude/Codex ativo; rodando "%s" direto.\033[0m\n' "$simple_name"
-      meta_json=$(python3 - "$T3_RUN_APP_SIMPLE_PATH" "$simple_name" <<'PY'
+cand_count=$T3_RUN_APP_CAND_COUNT
+[ -n "$cand_count" ] || cand_count=0
+if [ "$cand_count" -eq 0 ]; then
+  if [ -n "$T3_RUN_APP_SIMPLE_CMD" ]; then
+    printf '\033[33m! Nenhum modelo Claude/Codex ativo; rodando "%s" direto.\033[0m\n' "$simple_name"
+    meta_json=$(python3 - "$T3_RUN_APP_SIMPLE_PATH" "$simple_name" <<'PY'
 import json, sys
 print(json.dumps({"mode": "simple", "path": sys.argv[1], "summary": f"Rodando {sys.argv[2]} direto no terminal"}, ensure_ascii=False))
 PY
 )
-      emit_meta "$meta_json"
-      cleanup_self
-      exec sh -c "$T3_RUN_APP_SIMPLE_CMD"
-    fi
-    emit_err "Nenhuma conta Claude ou Codex ativa para o agente de ambiente; escolha no painel."
-    ;;
-esac
+    emit_meta "$meta_json"
+    cleanup_self
+    exec sh -c "$T3_RUN_APP_SIMPLE_CMD"
+  fi
+  emit_err "Nenhuma conta Claude ou Codex ativa para o agente de ambiente; escolha no painel."
+fi
 
 work=$(mktemp -d)
 manifest="$work/launch.json"
@@ -123,13 +118,9 @@ log="$work/agent.log"
 export T3_RUN_APP_MANIFEST="$manifest"
 cleanup_work() { rm -rf "$work" 2>/dev/null || true; }
 
-printf '\033[36m◆ Preparando ambiente e banco desta conversa\033[0m \033[2m(%s)\033[0m\n' "$model"
-if [ -n "$T3_RUN_APP_SCENARIO" ]; then
-  printf '\033[2m  Cenário: %s\033[0m\n' "$T3_RUN_APP_SCENARIO"
-fi
-
-read_chunks T3_RUN_APP_RULES > "$work/rules.md"
 {
+  read_chunks T3_RUN_APP_RULES
+  printf '\n\n'
   read_chunks T3_RUN_APP_CONTEXT
   printf '\n\n## Estado local atual (coletado agora)\n'
   printf 'Diretório atual: %s\n' "$PWD"
@@ -184,18 +175,115 @@ if [ -n "$T3_RUN_APP_SCENARIO" ] || [ "$T3_RUN_APP_MODE" = "agent" ]; then
   effort=medium
 fi
 
+extract_manifest_from_reply() {
+  python3 - "$work/reply.txt" "$manifest" <<'PY'
+import json, re, sys
+reply_path, manifest_path = sys.argv[1], sys.argv[2]
+try:
+    text = open(reply_path, encoding="utf-8", errors="replace").read()
+except OSError:
+    sys.exit(1)
+fence = chr(96) * 3
+blocks = re.findall(fence + r"(?:json)?\s*(\{.*?\})\s*" + fence, text, flags=re.S)
+if not blocks:
+    m = re.search(r"(\{[^{}]*\"url\"[^{}]*\})", text, flags=re.S)
+    if m:
+        blocks = [m.group(1)]
+for raw in reversed(blocks):
+    try:
+        obj = json.loads(raw)
+        if isinstance(obj, dict) and ("command" in obj or "url" in obj):
+            json.dump(obj, open(manifest_path, "w", encoding="utf-8"), ensure_ascii=False)
+            sys.exit(0)
+    except Exception:
+        continue
+sys.exit(1)
+PY
+}
+
+extract_error_reason() {
+  python3 - "$log" "$work/reply.txt" <<'PY'
+import re, sys
+lines = []
+for p in sys.argv[1:]:
+    try:
+        lines.extend(open(p, encoding="utf-8", errors="replace").read().splitlines())
+    except OSError:
+        pass
+pat = re.compile(r"(?:ERROR:|Error:|hit your .*limit|usage limit|rate limit|quota|too many requests|429|not logged in|unauthorized|authentication)", re.I)
+for ln in reversed(lines):
+    s = ln.strip()
+    if s and pat.search(s):
+        print(s[:180])
+        sys.exit(0)
+for ln in reversed(lines):
+    s = ln.strip()
+    if s and not s.startswith("---"):
+        print(s[:180])
+        sys.exit(0)
+print("O agente de ambiente não conseguiu gerar o manifesto de inicialização.")
+PY
+}
+
+is_retryable_limit() {
+  grep -qiE "hit your .*limit|usage limit|rate limit|quota|too many requests|429|overloaded|not logged in|unauthorized|authentication" "$log" "$work/reply.txt" 2>/dev/null
+}
+
 agent_ok=0
-if [ "$driver" = codex ]; then
-  if (if [ -n "$home" ]; then export CODEX_HOME="$home"; fi; codex exec --ephemeral --ignore-user-config -s danger-full-access -c service_tier=default -c model_reasoning_effort="$effort" -c model_instructions_file="$work/rules.md" -m "$model" -o "$work/reply.txt" - < "$work/prompt.md" > "$log" 2>&1); then
-    agent_ok=1
+ci=0
+while [ "$ci" -lt "$cand_count" ]; do
+  eval "driver=\$T3_RUN_APP_CAND_"$ci"_DRIVER"
+  eval "model=\$T3_RUN_APP_CAND_"$ci"_MODEL"
+  eval "home=\$T3_RUN_APP_CAND_"$ci"_HOME"
+  eval "label=\$T3_RUN_APP_CAND_"$ci"_LABEL"
+  eval "binary=\$T3_RUN_APP_CAND_"$ci"_BIN"
+  case "$home" in "~/"*) home=$HOME/$(printf '%s' "$home" | cut -c3-) ;; esac
+  [ -n "$label" ] || label="$model"
+  rm -f "$manifest" "$work/reply.txt" "$log"
+
+  if [ "$ci" -eq 0 ]; then
+    printf '\033[36m◆ Preparando ambiente e banco desta conversa\033[0m \033[2m(%s · %s)\033[0m\n' "$label" "$model"
+    if [ -n "$T3_RUN_APP_SCENARIO" ]; then
+      printf '\033[2m  Cenário: %s\033[0m\n' "$T3_RUN_APP_SCENARIO"
+    fi
+  else
+    printf '\033[33m↻ Tentando alternativa:\033[0m \033[2m%s · %s\033[0m\n' "$label" "$model"
   fi
-else
-  if (if [ -n "$home" ]; then export CLAUDE_CONFIG_DIR="$home"; fi; claude -p --no-session-persistence --strict-mcp-config --setting-sources project --dangerously-skip-permissions --effort "$effort" --model "$model" --system-prompt-file "$work/rules.md" < "$work/prompt.md" > "$work/reply.txt" 2> "$log"); then
-    agent_ok=1
+
+  run_status=1
+  if [ "$driver" = codex ]; then
+    bin=$binary
+    [ -n "$bin" ] || bin=codex
+    if (if [ -n "$home" ]; then export CODEX_HOME="$home"; fi; "$bin" exec --ephemeral --ignore-user-config -s danger-full-access -c service_tier=default -c model_reasoning_effort="$effort" -m "$model" -o "$work/reply.txt" - < "$work/prompt.md" > "$log" 2>&1); then
+      run_status=0
+    fi
+  else
+    bin=$binary
+    [ -n "$bin" ] || bin=claude
+    if (if [ -n "$home" ]; then export CLAUDE_CONFIG_DIR="$home"; fi; "$bin" -p --no-session-persistence --strict-mcp-config --setting-sources project --dangerously-skip-permissions --effort "$effort" --model "$model" < "$work/prompt.md" > "$work/reply.txt" 2> "$log"); then
+      run_status=0
+    fi
   fi
-fi
+
+  if [ "$run_status" -eq 0 ]; then
+    if [ -s "$manifest" ] || extract_manifest_from_reply; then
+      agent_ok=1
+      break
+    fi
+  fi
+
+  next_ci=$((ci + 1))
+  if [ "$next_ci" -lt "$cand_count" ] && is_retryable_limit; then
+    reason=$(extract_error_reason)
+    printf '\033[33m! %s indisponível (%s)\033[0m\n' "$label" "$reason"
+    ci=$next_ci
+    continue
+  fi
+  break
+done
 
 if [ "$agent_ok" != 1 ] || [ ! -s "$manifest" ]; then
+  reason=$(extract_error_reason)
   printf '\n\033[2m--- log do agente ---\033[0m\n'
   tail -n 35 "$log" 2>/dev/null || true
   if [ -s "$work/reply.txt" ]; then
@@ -203,7 +291,7 @@ if [ "$agent_ok" != 1 ] || [ ! -s "$manifest" ]; then
     tail -n 20 "$work/reply.txt" 2>/dev/null || true
   fi
   cleanup_work
-  emit_err "O agente de ambiente não conseguiu gerar o manifesto de inicialização."
+  emit_err "$reason"
 fi
 
 eval "$(python3 - "$manifest" <<'PY'
@@ -297,23 +385,32 @@ export function runAppTerminalCommand(): string {
 
 export function buildRunAppTerminalEnv(input: {
   readonly mode: RunAppMode;
-  readonly runtime: RunAppModelRuntime;
+  readonly candidates: ReadonlyArray<RunAppModelRuntime>;
   readonly simpleScript: ProjectScript | null;
   readonly simplePath: string | null;
   readonly contextMarkdown: string;
   readonly hasThreadEnvActivity: boolean;
   readonly scenario?: string | undefined;
 }): Record<string, string> {
+  const candidateEnv: Record<string, string> = {
+    T3_RUN_APP_CAND_COUNT: String(input.candidates.length),
+  };
+  for (let index = 0; index < input.candidates.length; index += 1) {
+    const candidate = input.candidates[index]!;
+    candidateEnv[`T3_RUN_APP_CAND_${index}_DRIVER`] = candidate.driver;
+    candidateEnv[`T3_RUN_APP_CAND_${index}_MODEL`] = candidate.model;
+    candidateEnv[`T3_RUN_APP_CAND_${index}_HOME`] = candidate.home;
+    candidateEnv[`T3_RUN_APP_CAND_${index}_LABEL`] = candidate.label;
+    candidateEnv[`T3_RUN_APP_CAND_${index}_BIN`] = candidate.binary;
+  }
   return {
     T3_RUN_APP_MODE: input.mode,
-    T3_RUN_APP_DRIVER: input.runtime.driver,
-    T3_RUN_APP_MODEL: input.runtime.model,
-    T3_RUN_APP_HOME: input.runtime.home,
     T3_RUN_APP_SIMPLE_NAME: input.simpleScript?.name ?? "",
     T3_RUN_APP_SIMPLE_CMD: input.simpleScript?.command ?? "",
     T3_RUN_APP_SIMPLE_PATH: input.simplePath ?? "",
     T3_RUN_APP_HAS_ENV_ACTIVITY: input.hasThreadEnvActivity ? "1" : "0",
     T3_RUN_APP_SCENARIO: (input.scenario ?? "").trim().slice(0, 1_500),
+    ...candidateEnv,
     ...chunkEnvString("T3_RUN_APP_SCRIPT", RUN_APP_SHELL_SCRIPT),
     ...chunkEnvString("T3_RUN_APP_RULES", RUN_APP_AGENT_RULES),
     ...chunkEnvString("T3_RUN_APP_CONTEXT", input.contextMarkdown),

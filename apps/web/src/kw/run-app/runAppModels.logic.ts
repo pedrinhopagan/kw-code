@@ -9,9 +9,11 @@ export interface RunAppModelChoice {
 }
 
 export interface RunAppModelRuntime {
+  readonly label: string;
   readonly driver: string;
   readonly model: string;
   readonly home: string;
+  readonly binary: string;
 }
 
 const HOME_VARIABLE_BY_DRIVER: Readonly<Record<string, string>> = {
@@ -23,6 +25,36 @@ const STORAGE_PREFIX = "t3.runAppModel.";
 
 export function supportsRunAppAgent(entry: ProviderInstanceEntry): boolean {
   return Object.hasOwn(HOME_VARIABLE_BY_DRIVER, entry.driverKind);
+}
+
+function isWindowActive(resetsAt: string | null | undefined, nowMs: number): boolean {
+  if (!resetsAt) return true;
+  const ts = Date.parse(resetsAt);
+  return Number.isNaN(ts) || ts > nowMs;
+}
+
+export function isRunAppEntryExhausted(entry: ProviderInstanceEntry, nowMs = Date.now()): boolean {
+  const limits = entry.snapshot.usageLimits;
+  if (!limits) return false;
+  if (limits.zeroSpendCap) return true;
+  for (const window of limits.windows) {
+    if (!isWindowActive(window.resetsAt, nowMs)) continue;
+    if (window.usedPercent >= 99) return true;
+  }
+  return false;
+}
+
+function entryHeadroomScore(entry: ProviderInstanceEntry, nowMs = Date.now()): number {
+  if (!entry.isAvailable || entry.snapshot.status === "error") return -100;
+  if (isRunAppEntryExhausted(entry, nowMs)) return -50;
+  const limits = entry.snapshot.usageLimits;
+  if (!limits || limits.windows.length === 0) return 50;
+  let maxUsed = 0;
+  for (const window of limits.windows) {
+    if (!isWindowActive(window.resetsAt, nowMs)) continue;
+    if (window.usedPercent > maxUsed) maxUsed = window.usedPercent;
+  }
+  return 100 - maxUsed;
 }
 
 function pickPreferredModel(entry: ProviderInstanceEntry): string {
@@ -41,16 +73,28 @@ function pickPreferredModel(entry: ProviderInstanceEntry): string {
   return preferred?.slug ?? "claude-sonnet-4-6";
 }
 
+function sortHealthyEntries(
+  entries: ReadonlyArray<ProviderInstanceEntry>,
+  nowMs = Date.now(),
+): ReadonlyArray<ProviderInstanceEntry> {
+  return entries
+    .filter((entry) => entry.enabled && supportsRunAppAgent(entry))
+    .toSorted((left, right) => {
+      const scoreDiff = entryHeadroomScore(right, nowMs) - entryHeadroomScore(left, nowMs);
+      if (Math.abs(scoreDiff) >= 5) return scoreDiff;
+      const driverRank = (driver: string) => (driver === "codex" ? 1 : 0);
+      const driverDiff = driverRank(right.driverKind) - driverRank(left.driverKind);
+      if (driverDiff !== 0) return driverDiff;
+      return Number(right.isDefault) - Number(left.isDefault);
+    });
+}
+
 export function resolveDefaultRunAppModelChoice(
   entries: ReadonlyArray<ProviderInstanceEntry>,
+  nowMs = Date.now(),
 ): RunAppModelChoice | null {
-  const supported = entries.filter((entry) => entry.enabled && supportsRunAppAgent(entry));
-  if (supported.length === 0) return null;
-  const preferred =
-    supported.find((entry) => entry.driverKind === "codex" && entry.isDefault) ??
-    supported.find((entry) => entry.driverKind === "codex") ??
-    supported.find((entry) => entry.driverKind === "claudeAgent" && entry.isDefault) ??
-    supported[0];
+  const sorted = sortHealthyEntries(entries, nowMs);
+  const preferred = sorted[0];
   if (!preferred) return null;
   return {
     instanceId: preferred.instanceId,
@@ -95,6 +139,7 @@ export function writeStoredRunAppModelChoice(
 export function resolveEffectiveRunAppModelChoice(
   stored: RunAppModelChoice | null,
   entries: ReadonlyArray<ProviderInstanceEntry>,
+  nowMs = Date.now(),
 ): RunAppModelChoice | null {
   if (stored !== null) {
     const match = entries.find(
@@ -103,7 +148,7 @@ export function resolveEffectiveRunAppModelChoice(
     );
     if (match !== undefined) return stored;
   }
-  return resolveDefaultRunAppModelChoice(entries);
+  return resolveDefaultRunAppModelChoice(entries, nowMs);
 }
 
 export function resolveRunAppModelRuntime(
@@ -111,9 +156,11 @@ export function resolveRunAppModelRuntime(
   entries: ReadonlyArray<ProviderInstanceEntry>,
   settings: Pick<ServerSettings, "providerInstances">,
 ): RunAppModelRuntime {
-  if (choice === null) return { driver: "", model: "", home: "" };
+  if (choice === null) return { label: "", driver: "", model: "", home: "", binary: "" };
   const entry = entries.find((candidate) => candidate.instanceId === choice.instanceId);
-  if (entry === undefined) return { driver: "", model: choice.model, home: "" };
+  if (entry === undefined) {
+    return { label: choice.instanceId, driver: "", model: choice.model, home: "", binary: "" };
+  }
   const instance = settings.providerInstances[choice.instanceId];
   const config = (instance?.config ?? {}) as Record<string, unknown>;
   const variable = instance?.environment?.find(
@@ -122,5 +169,59 @@ export function resolveRunAppModelRuntime(
   const home = [config.shadowHomePath, config.homePath, variable].find(
     (candidate): candidate is string => typeof candidate === "string" && candidate.trim() !== "",
   );
-  return { driver: entry.driverKind, model: choice.model, home: home?.trim() ?? "" };
+  const binary =
+    typeof config.binaryPath === "string" && config.binaryPath.trim() !== ""
+      ? config.binaryPath.trim()
+      : "";
+  return {
+    label: entry.displayName || choice.instanceId,
+    driver: entry.driverKind,
+    model: choice.model,
+    home: home?.trim() ?? "",
+    binary,
+  };
+}
+
+export function resolveRunAppCandidateRuntimes(
+  stored: RunAppModelChoice | null,
+  entries: ReadonlyArray<ProviderInstanceEntry>,
+  settings: Pick<ServerSettings, "providerInstances">,
+  nowMs = Date.now(),
+): ReadonlyArray<RunAppModelRuntime> {
+  const sorted = sortHealthyEntries(entries, nowMs);
+  const choices: RunAppModelChoice[] = [];
+  const seen = new Set<string>();
+
+  const pushChoice = (choice: RunAppModelChoice) => {
+    const key = `${choice.instanceId}:${choice.model}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    choices.push(choice);
+  };
+
+  if (stored !== null) {
+    const storedEntry = sorted.find((entry) => entry.instanceId === stored.instanceId);
+    if (storedEntry && !isRunAppEntryExhausted(storedEntry, nowMs)) {
+      pushChoice(stored);
+    }
+  }
+
+  for (const entry of sorted) {
+    if (isRunAppEntryExhausted(entry, nowMs)) continue;
+    pushChoice({ instanceId: entry.instanceId, model: pickPreferredModel(entry) });
+  }
+
+  if (stored !== null) {
+    const storedEntry = sorted.find((entry) => entry.instanceId === stored.instanceId);
+    if (storedEntry) pushChoice(stored);
+  }
+
+  for (const entry of sorted) {
+    pushChoice({ instanceId: entry.instanceId, model: pickPreferredModel(entry) });
+  }
+
+  return choices
+    .slice(0, 4)
+    .map((choice) => resolveRunAppModelRuntime(choice, entries, settings))
+    .filter((runtime) => runtime.driver === "codex" || runtime.driver === "claudeAgent");
 }
