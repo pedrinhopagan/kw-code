@@ -1,4 +1,7 @@
 // #region kw:ctrl-thread-picker
+import { CustomSnoozeSheet } from "../threads/CustomSnoozeSheet";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { useThreadListActions } from "../home/useThreadListActions";
 import {
   createThreadPicker,
   threadPickerAtom,
@@ -75,6 +78,15 @@ export function HardwareKeyboardCommandProvider({
   const closePalette = useCallback(() => setPaletteOpen(false), []);
   // #region kw:ctrl-thread-picker
   const [picker] = useState(createThreadPicker);
+  const {
+    settleThread,
+    confirmDeleteThread,
+    pinThread,
+    unpinThread,
+    unsnoozeThread,
+    snoozeThread,
+  } = useThreadListActions();
+  const [snoozeTarget, requestSnooze] = useState<EnvironmentThreadShell | null>(null);
   const selection = useAtomValue(threadPickerAtom);
   const pickerTop = useBarInset();
   // #endregion kw:ctrl-thread-picker
@@ -181,6 +193,14 @@ export function HardwareKeyboardCommandProvider({
           activeThread,
           () => appAtomRegistry.get(environmentThreadShells.liveNavigationThreadShellsAtom),
           (row) => appAtomRegistry.set(threadPickerAtom, row),
+          {
+            settleThread,
+            confirmDeleteThread,
+            pinThread,
+            unpinThread,
+            unsnoozeThread,
+            requestSnooze,
+          },
         );
         if (ref) navigation.dispatch(selectWorkspaceDetail({ name: "Thread", params: ref }));
         return;
@@ -250,7 +270,20 @@ export function HardwareKeyboardCommandProvider({
       }
     },
     // #region kw:ctrl-thread-picker
-    [messages, copyTarget, navigation, pathname, showCopyFeedback, picker, activeThread],
+    [
+      messages,
+      copyTarget,
+      navigation,
+      pathname,
+      showCopyFeedback,
+      picker,
+      activeThread,
+      settleThread,
+      confirmDeleteThread,
+      pinThread,
+      unpinThread,
+      unsnoozeThread,
+    ],
     // #endregion kw:ctrl-thread-picker
   );
 
@@ -269,6 +302,12 @@ export function HardwareKeyboardCommandProvider({
       </T3KeyboardCommands>
       <GitActionProgressOverlay progress={copyFeedback} onDismiss={dismissCopyFeedback} />
       {/* #region kw:ctrl-thread-picker */}
+      {snoozeTarget && (
+        <CustomSnoozeSheet
+          onClose={() => requestSnooze(null)}
+          onSnooze={(until) => void snoozeThread(snoozeTarget, until)}
+        />
+      )}
       {selection && activeThreadRef && !workspaceHasColumns() && (
         <View
           pointerEvents="none"

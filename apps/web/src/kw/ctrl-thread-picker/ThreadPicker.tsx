@@ -22,6 +22,14 @@ import { isInsideKeybindingCapture } from "~/shortcuts/dispatcher";
 
 const CTRL_HOLD_MS = 350;
 
+type PreCommand = "settle" | "delete" | "pin" | "snooze";
+const preCommands = new Map<string, PreCommand>([
+  ["Enter", "settle"],
+  ["Escape", "delete"],
+  ["p", "pin"],
+  ["s", "snooze"],
+] as const);
+
 const pickerKeys = new Map<string, ThreadPickerCommand>([
   ["ArrowUp", "pickerUp"],
   ["ArrowDown", "pickerDown"],
@@ -90,6 +98,7 @@ export function ThreadPicker(props: {
   selected: ThreadPickerRow | null;
   read: () => ThreadPickerLists;
   show: (row: ThreadPickerRow | null) => void;
+  onCommand: (command: PreCommand, thread: EnvironmentThreadShell) => void;
   onNavigate: (ref: ScopedThreadRef) => void;
   enabled: boolean;
 }) {
@@ -110,6 +119,8 @@ export function ThreadPicker(props: {
     }
     props.show(row);
   });
+  const current = useStableCallback(() => props.current);
+  const runCommand = useStableCallback(props.onCommand);
   const enabled = useStableCallback(() => props.enabled);
   const send = useStableCallback((command: ThreadPickerCommand) => {
     const ref = picker.handle(command, { current: props.current, read: props.read, show });
@@ -124,6 +135,7 @@ export function ThreadPicker(props: {
     if (!win) return;
     const doc = win.document;
     let readyAt: number | null = null;
+    let consumed: string | null = null;
     let timer: number | undefined;
     let cue: HTMLElement | null = null;
     const available = () =>
@@ -153,6 +165,11 @@ export function ThreadPicker(props: {
       if (picker.isOpen()) send("pickerCancel");
     };
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat && consumed === event.key) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
       if (event.key === "Control") {
         if (
           !event.repeat &&
@@ -172,10 +189,11 @@ export function ThreadPicker(props: {
       }
       if (!picker.isOpen()) {
         if (readyAt === null) return;
-        const enter = event.key === "ArrowLeft" && event.timeStamp >= readyAt;
+        const ready = event.timeStamp >= readyAt;
+        const command = cue?.isConnected ? preCommands.get(event.key) : undefined;
         clearReady();
         if (
-          !enter ||
+          !ready ||
           !event.ctrlKey ||
           event.shiftKey ||
           event.altKey ||
@@ -186,6 +204,15 @@ export function ThreadPicker(props: {
           !available()
         )
           return;
+        const thread = command && current();
+        if (command && thread) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          consumed = event.key;
+          runCommand(command, thread);
+          return;
+        }
+        if (event.key !== "ArrowLeft") return;
         send("pickerEnter");
         if (picker.isOpen()) {
           event.preventDefault();
@@ -225,6 +252,7 @@ export function ThreadPicker(props: {
       send(command);
     };
     const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key === consumed) consumed = null;
       if (event.key !== "Control" || event.ctrlKey) return;
       clearReady();
       if (picker.isOpen()) send("pickerRelease");

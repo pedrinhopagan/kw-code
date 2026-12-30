@@ -1,5 +1,15 @@
 // #region kw:ctrl-thread-picker
 import {
+  settleThread,
+  confirmDeleteThread,
+  pinThread,
+  unpinThread,
+  unsnoozeThread,
+  chooseCustomSnooze,
+  snoozeThread,
+} from "../home/threadListActions.ts";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import {
   createThreadPicker,
   threadPickerAtom,
   threadPickerReadyAtom,
@@ -48,6 +58,20 @@ import {
 } from "./hardwareKeyboardCommands.ts";
 
 const NO_THREAD = Atom.make(null);
+
+// #region kw:ctrl-thread-picker
+const threadActions = {
+  settleThread,
+  confirmDeleteThread,
+  pinThread,
+  unpinThread,
+  unsnoozeThread,
+  async requestSnooze(thread: EnvironmentThreadShell) {
+    const until = await chooseCustomSnooze();
+    if (until) await snoozeThread(thread, until);
+  },
+};
+// #endregion kw:ctrl-thread-picker
 
 /**
  * Mirrors apps/mobile's HardwareKeyboardCommandProvider:
@@ -138,6 +162,7 @@ export function HardwareKeyboardCommandProvider() {
           activeThread,
           () => appAtomRegistry.get(environmentThreadShells.liveNavigationThreadShellsAtom),
           (row) => appAtomRegistry.set(threadPickerAtom, row),
+          threadActions,
         );
         if (ref) openAppLink({ kind: "thread", ...ref });
         return;

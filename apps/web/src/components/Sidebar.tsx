@@ -3646,6 +3646,37 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
+  // #region kw:ctrl-thread-picker
+  const removeThread = async (threadRef: ScopedThreadRef, title: string, confirm: boolean) => {
+    const api = readLocalApi();
+    if (!api) return;
+    if (confirm) {
+      const confirmed = await settlePromise(() =>
+        api.dialogs.confirm(
+          [
+            gt`Delete thread "${{ title }}"?`,
+            gt`This permanently clears conversation history for this thread.`,
+          ].join("\n"),
+          { variant: "destructive" },
+        ),
+      );
+      if (confirmed._tag === "Failure" || !confirmed.value) return;
+    }
+    const result = await deleteThread(threadRef);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      const error = squashAtomCommandFailure(result);
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: gt`Failed to delete thread`,
+          description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
+        }),
+      );
+      return;
+    }
+  };
+  // #endregion kw:ctrl-thread-picker
+
   const handleThreadContextMenu = useStableCallback(
     (
       threadRef: ScopedThreadRef,
@@ -3889,33 +3920,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             }
             return;
           }
-          case "delete": {
-            if (confirmThreadDelete) {
-              const confirmed = await settlePromise(() =>
-                api.dialogs.confirm(
-                  [
-                    gt`Delete thread "${{ title: thread.title }}"?`,
-                    gt`This permanently clears conversation history for this thread.`,
-                  ].join("\n"),
-                  { variant: "destructive" },
-                ),
-              );
-              if (confirmed._tag === "Failure" || !confirmed.value) return;
-            }
-            const result = await deleteThread(threadRef);
-            if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-              const error = squashAtomCommandFailure(result);
-              toastManager.add(
-                stackedThreadToast({
-                  type: "error",
-                  title: gt`Failed to delete thread`,
-                  description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
-                }),
-              );
-              return;
-            }
+          // #region kw:ctrl-thread-picker
+          case "delete":
+            await removeThread(threadRef, thread.title, confirmThreadDelete);
             return;
-          }
+          // #endregion kw:ctrl-thread-picker
           default:
             return;
         }
@@ -4051,6 +4060,37 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       {/* #region kw:ctrl-thread-picker */}
       <ThreadPicker
         current={newThreadContext.activeThread}
+        onCommand={(command, thread) => {
+          const ref = scopeThreadRef(thread.environmentId, thread.id);
+          const key = scopedThreadKey(ref);
+          if (
+            readRouteThreadKey(router) !== key ||
+            !checkThreadOperations([thread], isThreadTriageAction(command), messages)
+          )
+            return;
+          switch (command) {
+            case "settle":
+              if (!settledThreadKeysRef.current.has(key)) attemptSettle(ref);
+              return;
+            case "delete":
+              void removeThread(ref, thread.title, true);
+              return;
+            case "pin":
+              if (thread.pinnedAt != null) attemptUnpin(ref);
+              else attemptPin(ref);
+              return;
+            case "snooze": {
+              const now = new Date().toISOString();
+              if (effectiveSnoozed(thread, { now })) attemptUnsnooze(ref);
+              else if (canSnooze(thread, { now })) {
+                void requestCustomSnooze().then((choice) => {
+                  if (choice) attemptSnooze(ref, choice);
+                });
+              }
+              return;
+            }
+          }
+        }}
         enabled={showThreadList && !dragState && !renamingThreadRef}
         contentRef={sidebarContentRef}
         selected={pickerRow}

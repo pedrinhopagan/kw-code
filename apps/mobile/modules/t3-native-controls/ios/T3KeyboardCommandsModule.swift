@@ -288,12 +288,23 @@ final class T3JumpModifierMonitor {
       guard press.phase == .began else { continue }
       if !pickingThread {
         guard let readyAt = pickerReadyAt else { continue }
+        let ready = showingPickerCue
         pickerReadyAt = nil
-        guard code == .keyboardLeftArrow, event.timestamp >= readyAt,
+        guard event.timestamp >= readyAt,
           key.modifierFlags.contains(.control),
           key.modifierFlags.subtracting([.control, .alphaShift, .numericPad]).isEmpty else { continue }
-        pickingThread = onPicker?("pickerEnter") == true
-        return pickingThread
+        if code == .keyboardLeftArrow {
+          pickingThread = onPicker?("pickerEnter") == true
+          return pickingThread
+        }
+        guard ready else { continue }
+        switch code {
+        case .keyboardReturnOrEnter, .keypadEnter: return onPicker?("pickerSettle") == true
+        case .keyboardEscape: return onPicker?("pickerDelete") == true
+        case .keyboardP: return onPicker?("pickerPin") == true
+        case .keyboardS: return onPicker?("pickerSnooze") == true
+        default: continue
+        }
       }
       let command: String
       switch code {

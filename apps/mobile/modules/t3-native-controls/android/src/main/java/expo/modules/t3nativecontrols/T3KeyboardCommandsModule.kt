@@ -103,12 +103,21 @@ class T3KeyboardCommandsView(
     }
     if (!pickingThread) {
       val readyAt = pickerReadyAt ?: return false
+      val ready = showingPickerCue
       pickerReadyAt = null
-      if (event.keyCode != KeyEvent.KEYCODE_DPAD_LEFT || event.eventTime < readyAt ||
-        event.repeatCount != 0 || !event.isCtrlPressed || event.isShiftPressed ||
-        event.isAltPressed || event.isMetaPressed || !enabledCommands.contains("pickerEnter")) return false
-      pickingThread = true
-      onCommand(mapOf("command" to "pickerEnter"))
+      if (event.eventTime < readyAt || event.repeatCount != 0 || !event.isCtrlPressed ||
+        event.isShiftPressed || event.isAltPressed || event.isMetaPressed) return false
+      val command = when (event.keyCode) {
+        KeyEvent.KEYCODE_DPAD_LEFT -> "pickerEnter"
+        KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> "pickerSettle"
+        KeyEvent.KEYCODE_ESCAPE -> "pickerDelete"
+        KeyEvent.KEYCODE_P -> "pickerPin"
+        KeyEvent.KEYCODE_S -> "pickerSnooze"
+        else -> return false
+      }
+      if ((!ready && command != "pickerEnter") || !enabledCommands.contains(command)) return false
+      pickingThread = command == "pickerEnter"
+      emitPickerCommand(command)
       return true
     }
     if (event.keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || event.keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT) return false

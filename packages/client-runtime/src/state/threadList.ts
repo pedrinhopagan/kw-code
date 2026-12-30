@@ -28,7 +28,9 @@ import {
   type EnvironmentThreadSearchMatch,
 } from "./threadSearch.ts";
 import { adjacentGroupMembers, placePinnedGroups } from "./threadGroups.ts";
-import { effectiveSnoozed } from "./threadSettled.ts";
+// #region kw:ctrl-thread-picker
+import { canSnooze, effectiveSnoozed } from "./threadSettled.ts";
+// #endregion kw:ctrl-thread-picker
 import { isShownUnderParent, movedThreadCopyKeys } from "./threadShell.ts";
 import {
   sortActiveThreadsByOrderKey,
@@ -586,6 +588,10 @@ export * from "./threadListLayout.ts";
 // #region kw:ctrl-thread-picker
 export const THREAD_PICKER_KEYS = [
   "pickerReady",
+  "pickerSettle",
+  "pickerDelete",
+  "pickerPin",
+  "pickerSnooze",
   "pickerEnter",
   "pickerUp",
   "pickerDown",
@@ -714,7 +720,36 @@ export function createThreadPicker() {
     current: EnvironmentThreadShell | null,
     readThreads: () => readonly EnvironmentThreadShell[],
     show: (row: ThreadPickerRow | null) => void,
+    actions: {
+      settleThread(thread: EnvironmentThreadShell): unknown;
+      confirmDeleteThread(thread: EnvironmentThreadShell): unknown;
+      pinThread(thread: EnvironmentThreadShell): unknown;
+      unpinThread(thread: EnvironmentThreadShell): unknown;
+      unsnoozeThread(thread: EnvironmentThreadShell): unknown;
+      requestSnooze(thread: EnvironmentThreadShell): unknown;
+    },
   ) {
+    switch (command) {
+      case "pickerSettle":
+        if (current && current.settledOverride !== "settled") void actions.settleThread(current);
+        return;
+      case "pickerDelete":
+        if (current) void actions.confirmDeleteThread(current);
+        return;
+      case "pickerPin":
+        if (current)
+          void (current.pinnedAt != null
+            ? actions.unpinThread(current)
+            : actions.pinThread(current));
+        return;
+      case "pickerSnooze": {
+        if (!current) return;
+        const now = DateTime.formatIso(DateTime.nowUnsafe());
+        if (effectiveSnoozed(current, { now })) void actions.unsnoozeThread(current);
+        else if (canSnooze(current, { now })) void actions.requestSnooze(current);
+        return;
+      }
+    }
     const ref = handle(command, {
       current,
       read: () =>
