@@ -1673,7 +1673,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
           event.isShiftPressed || event.isAltPressed || event.isMetaPressed) return false
         val command = when (event.keyCode) {
           KeyEvent.KEYCODE_DPAD_LEFT -> "pickerEnter"
-          KeyEvent.KEYCODE_DEL -> "pickerSettle"
+          KeyEvent.KEYCODE_TAB -> "pickerSettle"
           KeyEvent.KEYCODE_ESCAPE -> "pickerDelete"
           else -> return false
         }

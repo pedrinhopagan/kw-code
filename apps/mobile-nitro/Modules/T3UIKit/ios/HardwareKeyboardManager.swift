@@ -227,7 +227,7 @@ final class T3JumpModifierMonitor {
         }
         guard ready else { continue }
         switch code {
-        case .keyboardDeleteOrBackspace: return onPicker?("pickerSettle") == true
+        case .keyboardTab: return onPicker?("pickerSettle") == true
         case .keyboardEscape: return onPicker?("pickerDelete") == true
         default: continue
         }

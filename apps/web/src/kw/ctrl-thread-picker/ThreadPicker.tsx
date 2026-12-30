@@ -24,7 +24,7 @@ const CTRL_HOLD_MS = 350;
 
 type PreCommand = "settle" | "delete";
 const preCommands = new Map<string, PreCommand>([
-  ["Backspace", "settle"],
+  ["Tab", "settle"],
   ["Escape", "delete"],
 ] as const);
 
