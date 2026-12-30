@@ -1,6 +1,6 @@
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react";
-import { ChevronDownIcon, DatabaseIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 
 import { ProviderModelPicker } from "~/components/chat/ProviderModelPicker";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
@@ -50,20 +50,19 @@ export function RunAppModelPicker(props: {
       )}
       size="xs"
       popupAlign="end"
-      triggerClassName="h-7 max-w-44 min-w-0 px-1.5 text-xs"
+      triggerClassName="h-6 max-w-44 min-w-0 px-1.5 text-xs"
       triggerSuffix={<ChevronDownIcon className="size-3 shrink-0" aria-hidden />}
       triggerDetail={
-        exhausted ? gt`Conta sem cota no momento; o Alt+R tenta outra conta automaticamente` : label
+        exhausted
+          ? gt`Conta sem cota no momento; o Alt+R tenta outra conta automaticamente`
+          : effective.effort
+            ? `${label} · ${effective.effort.value}`
+            : label
       }
-      popupHeader={
-        <div className="flex items-center gap-2 border-b border-border/70 px-3 py-2">
-          <DatabaseIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="text-sm font-medium">{label}</span>
-          <span className="truncate text-xs text-muted-foreground">
-            {gt`Prepara banco e sobe o app (Alt+R)`}
-          </span>
-        </div>
-      }
+      panelEffort={{
+        selected: effective.effort,
+        onPick: (instanceId, model, effort) => props.onChange({ instanceId, model, effort }),
+      }}
       onInstanceModelChange={(instanceId, model) => props.onChange({ instanceId, model })}
     />
   );

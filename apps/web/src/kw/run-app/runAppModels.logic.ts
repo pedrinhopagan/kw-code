@@ -1,12 +1,14 @@
-import { DEFAULT_MODEL_BY_PROVIDER } from "@t3tools/contracts/model";
+import { DEFAULT_MODEL_BY_PROVIDER, ProviderOptionSelection } from "@t3tools/contracts/model";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerSettings } from "@t3tools/contracts/settings";
+import * as Schema from "effect/Schema";
 
 import type { ProviderInstanceEntry } from "~/providerInstances";
 
 export interface RunAppModelChoice {
   readonly instanceId: ProviderInstanceId;
   readonly model: string;
+  readonly effort?: ProviderOptionSelection | undefined;
 }
 
 export interface RunAppModelRuntime {
@@ -16,6 +18,7 @@ export interface RunAppModelRuntime {
   readonly model: string;
   readonly home: string;
   readonly binary: string;
+  readonly effort: string;
 }
 
 const HOME_VARIABLE_BY_DRIVER: Readonly<Record<string, string>> = {
@@ -24,6 +27,7 @@ const HOME_VARIABLE_BY_DRIVER: Readonly<Record<string, string>> = {
 };
 
 const STORAGE_PREFIX = "t3.runAppModel.";
+const isEffort = Schema.is(ProviderOptionSelection);
 
 function isWindowActive(resetsAt: string | null | undefined, nowMs: number): boolean {
   if (!resetsAt) return true;
@@ -103,24 +107,19 @@ export function resolveDefaultRunAppModelChoice(
   };
 }
 
-function parseRunAppModelChoice(raw: string | null): RunAppModelChoice | null {
-  if (raw === null) return null;
-  try {
-    const value = JSON.parse(raw) as Record<string, unknown> | null;
-    if (typeof value !== "object" || value === null) return null;
-    const { instanceId, model } = value;
-    if (typeof instanceId !== "string" || typeof model !== "string" || !instanceId || !model) {
-      return null;
-    }
-    return { instanceId: ProviderInstanceId.make(instanceId), model };
-  } catch {
+export function parsePanelModelChoice(value: unknown): RunAppModelChoice | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { instanceId, model, effort } = value as Record<string, unknown>;
+  if (typeof instanceId !== "string" || typeof model !== "string" || !instanceId || !model)
     return null;
-  }
+  const choice = { instanceId: ProviderInstanceId.make(instanceId), model };
+  return isEffort(effort) ? { ...choice, effort } : choice;
 }
 
 export function readStoredRunAppModelChoice(environmentId: string): RunAppModelChoice | null {
   try {
-    return parseRunAppModelChoice(window.localStorage.getItem(STORAGE_PREFIX + environmentId));
+    const raw = window.localStorage.getItem(STORAGE_PREFIX + environmentId);
+    return raw ? parsePanelModelChoice(JSON.parse(raw)) : null;
   } catch {
     return null;
   }
@@ -155,7 +154,7 @@ export function resolveRunAppModelRuntime(
   settings: Pick<ServerSettings, "providerInstances">,
 ): RunAppModelRuntime {
   if (choice === null)
-    return { instanceId: "", label: "", driver: "", model: "", home: "", binary: "" };
+    return { instanceId: "", label: "", driver: "", model: "", home: "", binary: "", effort: "" };
   const entry = entries.find((candidate) => candidate.instanceId === choice.instanceId);
   if (!entry?.enabled) {
     return {
@@ -165,6 +164,7 @@ export function resolveRunAppModelRuntime(
       model: choice.model,
       home: "",
       binary: "",
+      effort: "",
     };
   }
   const instance = settings.providerInstances[choice.instanceId];
@@ -186,6 +186,11 @@ export function resolveRunAppModelRuntime(
     model: choice.model,
     home: home?.trim() ?? "",
     binary,
+    effort: !choice.effort
+      ? ""
+      : entry.driverKind === "codex" || entry.driverKind === "claudeAgent"
+        ? String(choice.effort.value)
+        : `${choice.effort.id}=${choice.effort.value}`,
   };
 }
 

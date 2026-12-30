@@ -1,3 +1,4 @@
+import { PANEL_AGENT } from "../panelAgent";
 import { branchAgentAnimationEnv, branchAgentScript } from "./branchAgentTerminal";
 import type { BranchModelRuntimes } from "./branchModels.logic";
 import type { VcsRef, VcsStatusResult } from "@t3tools/contracts/git";
@@ -449,7 +450,7 @@ const CONFLICT_RULES =
   "Resolva cada conflito pela intenção dos dois lados: antes de editar um arquivo, leia o que cada lado mudou nele desde o ancestral comum (git log -p de cada lado, só para esse arquivo). Não junte os dois lados às cegas nem duplique lógica. Depois rode git add nesses arquivos e conclua com git commit --no-edit. Não faça push, não troque de branch e não use reset --hard. Se algum conflito não tiver resolução segura, rode git merge --abort e explique o motivo em uma linha.";
 
 export function branchAgentCommand(action: BranchAgentAction): string {
-  return `${action === "push-base" ? "exec " : ""}sh -c "$T3_BRANCH_AGENT_SCRIPT"`;
+  return `${action === "push-base" ? "exec " : ""}sh -c "$T3_PANEL_AGENT; $T3_BRANCH_AGENT_SCRIPT"`;
 }
 
 export function branchAgentEnv(
@@ -458,6 +459,7 @@ export function branchAgentEnv(
 ): Record<string, string> {
   return {
     T3_BRANCH_AGENT_WAIT: waitForAgent ? "1" : "",
+    T3_PANEL_AGENT: PANEL_AGENT,
     T3_BRANCH_AGENT_SCRIPT: branchAgentScript({ severeConflictFiles: 3, severeConflictBlocks: 8 }),
     T3_BRANCH_AGENT_COMMIT_RULES: COMMIT_MESSAGE_RULES,
     T3_BRANCH_AGENT_CONFLICT_RULES: CONFLICT_RULES,
@@ -466,11 +468,13 @@ export function branchAgentEnv(
     T3_BRANCH_AGENT_BRANCH: request.branch,
     T3_BRANCH_AGENT_BASE: request.baseBranch,
     T3_BRANCH_AGENT_PR_URL: request.pullRequestUrl ?? "",
+    T3_BRANCH_AGENT_COMMIT_EFFORT: request.models.commit.effort,
     T3_BRANCH_AGENT_COMMIT_INSTANCE: request.models.commit.instanceId,
     T3_BRANCH_AGENT_COMMIT_BIN: request.models.commit.binary,
     T3_BRANCH_AGENT_COMMIT_DRIVER: request.models.commit.driver,
     T3_BRANCH_AGENT_COMMIT_MODEL: request.models.commit.model,
     T3_BRANCH_AGENT_COMMIT_HOME: request.models.commit.home,
+    T3_BRANCH_AGENT_CONFLICT_EFFORT: request.models.conflict.effort,
     T3_BRANCH_AGENT_CONFLICT_INSTANCE: request.models.conflict.instanceId,
     T3_BRANCH_AGENT_CONFLICT_BIN: request.models.conflict.binary,
     T3_BRANCH_AGENT_CONFLICT_DRIVER: request.models.conflict.driver,

@@ -16,7 +16,7 @@ export function ThreadAction(props: {
 }) {
   return (
     <Tooltip>
-      <TooltipTrigger render={<span className="flex min-w-0" />}>
+      <TooltipTrigger render={<span className="flex min-w-0 flex-1" />}>
         <ThreadDetailsControl
           disabled={props.disabled}
           aria-keyshortcuts={props.shortcut}
@@ -24,11 +24,11 @@ export function ThreadAction(props: {
           onClick={props.onClick}
           multiline
           tone={props.tone ? "primary" : "default"}
-          className={props.tone ? "min-h-11" : "min-h-9"}
+          className={props.tone ? "min-h-8" : "min-h-7"}
         >
           <span
             className={cn(
-              "flex size-4 shrink-0 items-center justify-center text-muted-foreground",
+              "flex size-3.5 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-3.5",
               props.tone === "run" && "text-success",
               props.tone === "send" && "text-info",
             )}
@@ -38,7 +38,7 @@ export function ThreadAction(props: {
           <span
             className={cn(
               "min-w-0 flex-1 whitespace-normal wrap-anywhere",
-              props.tone && "text-sm font-semibold text-foreground",
+              props.tone && "text-xs font-medium text-foreground",
             )}
           >
             {props.label}

@@ -1,6 +1,8 @@
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
+  parsePanelModelChoice,
   resolveDefaultRunAppModelChoice,
+  type RunAppModelChoice,
   type RunAppModelRuntime,
 } from "../run-app/runAppModels.logic";
 
@@ -8,10 +10,7 @@ import type { ProviderInstanceEntry } from "~/providerInstances";
 
 export type BranchModelTask = "commit" | "conflict";
 
-export interface BranchModelChoice {
-  readonly instanceId: ProviderInstanceId;
-  readonly model: string;
-}
+export type BranchModelChoice = RunAppModelChoice;
 
 export type BranchModelChoices = Readonly<Record<BranchModelTask, BranchModelChoice>>;
 
@@ -24,22 +23,13 @@ const DEFAULT_CHOICES: BranchModelChoices = {
   conflict: { instanceId: DEFAULT_INSTANCE_ID, model: "claude-sonnet-5-5" },
 };
 
-function parseChoice(value: unknown, fallback: BranchModelChoice): BranchModelChoice {
-  if (typeof value !== "object" || value === null) return fallback;
-  const { instanceId, model } = value as Record<string, unknown>;
-  if (typeof instanceId !== "string" || typeof model !== "string" || !instanceId || !model) {
-    return fallback;
-  }
-  return { instanceId: ProviderInstanceId.make(instanceId), model };
-}
-
 export function parseBranchModelChoices(raw: string | null): BranchModelChoices {
   if (raw === null) return DEFAULT_CHOICES;
   try {
     const value = JSON.parse(raw) as Partial<Record<BranchModelTask, unknown>> | null;
     return {
-      commit: parseChoice(value?.commit, DEFAULT_CHOICES.commit),
-      conflict: parseChoice(value?.conflict, DEFAULT_CHOICES.conflict),
+      commit: parsePanelModelChoice(value?.commit) ?? DEFAULT_CHOICES.commit,
+      conflict: parsePanelModelChoice(value?.conflict) ?? DEFAULT_CHOICES.conflict,
     };
   } catch {
     return DEFAULT_CHOICES;

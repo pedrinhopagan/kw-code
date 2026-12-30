@@ -1562,6 +1562,7 @@ const makeSettlementCommand = (action: "settle" | "unsettle") =>
 // #region kw:panel-agent
 const panelCommand = Command.make("panel", {
   ...authLocationFlags,
+  option: modelOptionFlag,
   thread: threadArgument,
   task: Argument.Literals("task", ["commit", "conflict", "scenario"]),
   instanceId: Argument.String("provider").pipe(Argument.withSchema(NonBlankString)),
@@ -1573,6 +1574,11 @@ const panelCommand = Command.make("panel", {
       { ...flags, json: true },
       Effect.fn("cli.thread.panel")(function* (tools) {
         const message = yield* readMessageArgument("-");
+        const modelSelection = yield* launchModelSelection({
+          provider: Option.some(flags.instanceId),
+          model: Option.some(flags.model),
+          option: flags.option,
+        });
         const { thread } = yield* readLatestMessages(tools, yield* decodeThreadId(flags.thread), 0);
         const titles = {
           commit: "Mensagem de commit",
@@ -1586,7 +1592,7 @@ const panelCommand = Command.make("panel", {
               projectId: thread.projectId,
               title: titles[flags.task],
               message,
-              modelSelection: { instanceId: flags.instanceId, model: flags.model },
+              modelSelection,
               runtimeMode: flags.task === "commit" ? "approval-required" : thread.runtimeMode,
               workspaceStrategy: thread.worktreePath
                 ? { type: "existing_worktree", worktreePath: thread.worktreePath }

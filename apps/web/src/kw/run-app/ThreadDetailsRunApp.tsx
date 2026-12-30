@@ -95,22 +95,41 @@ export function ThreadDetailsRunApp(props: {
       data-thread-details-compact-rows
     >
       <div className="flex min-w-0 flex-col gap-1 px-2.5">
-        <ThreadAction
-          tone="run"
-          label={primaryLabel}
-          detail={primaryTooltip}
-          shortcut="Alt+R"
-          icon={
-            isRunning ? (
-              <Spinner aria-hidden />
-            ) : hasLiveServer ? (
-              <ExternalLinkIcon aria-hidden />
-            ) : (
-              <PlayIcon className="fill-current" aria-hidden />
-            )
-          }
-          onClick={isRunning ? () => openTerminal(runState.terminalId) : props.onRunApp}
-        />
+        <div className="flex min-w-0 items-center gap-1">
+          <ThreadAction
+            tone="run"
+            label={primaryLabel}
+            detail={primaryTooltip}
+            shortcut="Alt+R"
+            icon={
+              isRunning ? (
+                <Spinner aria-hidden />
+              ) : hasLiveServer ? (
+                <ExternalLinkIcon aria-hidden />
+              ) : (
+                <PlayIcon className="fill-current" aria-hidden />
+              )
+            }
+            onClick={isRunning ? () => openTerminal(runState.terminalId) : props.onRunApp}
+          />
+          {props.onOpenRunAppScenario ? (
+            <SharedTooltipTrigger
+              label={gt`Definir cenário` + " (Alt+Shift+R)"}
+              render={
+                <ThreadDetailsControl
+                  part="icon"
+                  className="size-8"
+                  aria-label={gt`Definir cenário`}
+                  aria-keyshortcuts="Alt+Shift+R"
+                  disabled={isRunning}
+                  onClick={props.onOpenRunAppScenario}
+                />
+              }
+            >
+              <SlidersHorizontalIcon className="size-3.5" aria-hidden />
+            </SharedTooltipTrigger>
+          ) : null}
+        </div>
         {isRunning ? (
           <div
             role="status"
@@ -120,17 +139,6 @@ export function ThreadDetailsRunApp(props: {
             <span className="min-w-0 wrap-anywhere">{runState.step}</span>
           </div>
         ) : null}
-        {props.onOpenRunAppScenario ? (
-          <ThreadAction
-            label={gt`Definir cenário`}
-            icon={<SlidersHorizontalIcon aria-hidden />}
-            disabled={isRunning}
-            shortcut="Alt+Shift+R"
-            detail={gt`Descreva os dados de teste que quer encontrar ao abrir o app.`}
-            onClick={props.onOpenRunAppScenario}
-          />
-        ) : null}
-
         {runState.status === "ready" ? (
           <div className="flex min-w-0 flex-col gap-1 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-2 text-xs">
             <div className="flex min-w-0 items-center gap-1.5">

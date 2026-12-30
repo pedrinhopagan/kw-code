@@ -1,5 +1,3 @@
-import { PANEL_AGENT } from "../panelAgent";
-
 const BRANCH_AGENT_ANIMATION = String.raw`
 import math, os, re, shutil, subprocess, sys, threading, time
 
@@ -617,8 +615,7 @@ export function branchAgentScript(config: BranchAgentScriptConfig): string {
   const chunkArgs = animationChunkKeys()
     .map((key) => `"$${key}"`)
     .join(" ");
-  return String.raw`${PANEL_AGENT}
-if [ -n "$T3_BRANCH_AGENT_WAIT" ]; then printf 'Aguardando o agente da thread terminar. Enter envia agora.\n'; read -r _; fi
+  return String.raw`if [ -n "$T3_BRANCH_AGENT_WAIT" ]; then printf 'Aguardando o agente da thread terminar. Enter envia agora.\n'; read -r _; fi
 log=$(mktemp); out=$(mktemp); mark=$(mktemp); steps=$(mktemp); work=$(mktemp -d)
 (
   (
@@ -648,10 +645,13 @@ log=$(mktemp); out=$(mktemp); mark=$(mktemp); steps=$(mktemp); work=$(mktemp -d)
       } > "$work/prompt.md"
       st commit
       pick "$T3_BRANCH_AGENT_COMMIT_DRIVER" "$T3_BRANCH_AGENT_COMMIT_MODEL" "$T3_BRANCH_AGENT_COMMIT_HOME" "$T3_BRANCH_AGENT_COMMIT_INSTANCE" "$T3_BRANCH_AGENT_COMMIT_BIN"
+      selected_effort=$T3_BRANCH_AGENT_COMMIT_EFFORT
+      effort=$selected_effort
+      [ -n "$effort" ] || effort=low
       if [ "$driver" = codex ]; then
-        codex_run -s read-only --skip-git-repo-check -C "$work" -c model_reasoning_effort=low -c model_instructions_file="$work/rules.md" -c project_doc_max_bytes=0 -o "$work/msg" - < "$work/prompt.md"
+        codex_run -s read-only --skip-git-repo-check -C "$work" -c model_reasoning_effort="$effort" -c model_instructions_file="$work/rules.md" -c project_doc_max_bytes=0 -o "$work/msg" - < "$work/prompt.md"
       elif [ "$driver" = claudeAgent ]; then
-        (cd "$work" && claude_run --safe-mode --effort low --tools "" --system-prompt-file rules.md < prompt.md > msg)
+        (cd "$work" && claude_run --safe-mode --effort "$effort" --tools "" --system-prompt-file rules.md < prompt.md > msg)
       else
         cat "$work/rules.md" "$work/prompt.md" | panel_agent commit "$instance" "$model" > "$work/msg" 2>> "$log"
       fi || fail "$model não escreveu a mensagem de commit: $(cat "$work/msg" 2> /dev/null)"
@@ -681,6 +681,8 @@ log=$(mktemp); out=$(mktemp); mark=$(mktemp); steps=$(mktemp); work=$(mktemp -d)
           blocks=$(printf '%s\n' "$files" | while IFS= read -r f; do grep -c '^<<<<<<< ' -- "$f"; done | awk '{ s += $1 } END { print s + 0 }')
           effort=medium
           if [ "$nfiles" -gt ${config.severeConflictFiles} ] || [ "$blocks" -gt ${config.severeConflictBlocks} ]; then effort=high; fi
+          selected_effort=$T3_BRANCH_AGENT_CONFLICT_EFFORT
+          [ -z "$selected_effort" ] || effort=$selected_effort
           st conflict
           pick "$T3_BRANCH_AGENT_CONFLICT_DRIVER" "$T3_BRANCH_AGENT_CONFLICT_MODEL" "$T3_BRANCH_AGENT_CONFLICT_HOME" "$T3_BRANCH_AGENT_CONFLICT_INSTANCE" "$T3_BRANCH_AGENT_CONFLICT_BIN"
           echo "conflito em $nfiles arquivos e $blocks blocos: $model resolvendo com esforço $effort" >> "$log"

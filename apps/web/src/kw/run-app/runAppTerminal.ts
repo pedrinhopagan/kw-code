@@ -211,9 +211,9 @@ PY
   fi
 } > "$work/prompt.md"
 
-effort=low
+default_effort=low
 if [ -n "$T3_RUN_APP_SCENARIO" ] || [ "$T3_RUN_APP_MODE" = "agent" ]; then
-  effort=medium
+  default_effort=medium
 fi
 
 extract_manifest_from_reply() {
@@ -322,6 +322,9 @@ while [ "$ci" -lt "$cand_count" ]; do
   eval "home=\$T3_RUN_APP_CAND_"$ci"_HOME"
   eval "label=\$T3_RUN_APP_CAND_"$ci"_LABEL"
   eval "binary=\$T3_RUN_APP_CAND_"$ci"_BIN"
+  eval "selected_effort=\$T3_RUN_APP_CAND_"$ci"_EFFORT"
+  effort=$selected_effort
+  [ -n "$effort" ] || effort=$default_effort
   case "$home" in "~/"*) home=$HOME/$(printf '%s' "$home" | cut -c3-) ;; esac
   [ -n "$label" ] || label="$model"
   rm -f "$manifest" "$work/reply.txt" "$log"
@@ -494,6 +497,7 @@ export function buildRunAppTerminalEnv(input: {
   };
   for (let index = 0; index < input.candidates.length; index += 1) {
     const candidate = input.candidates[index]!;
+    candidateEnv[`T3_RUN_APP_CAND_${index}_EFFORT`] = candidate.effort;
     candidateEnv[`T3_RUN_APP_CAND_${index}_INSTANCE`] = candidate.instanceId;
     candidateEnv[`T3_RUN_APP_CAND_${index}_DRIVER`] = candidate.driver;
     candidateEnv[`T3_RUN_APP_CAND_${index}_MODEL`] = candidate.model;

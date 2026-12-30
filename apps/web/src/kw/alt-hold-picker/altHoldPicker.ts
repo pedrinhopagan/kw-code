@@ -40,7 +40,7 @@ interface HoldController {
 
 const controllers = new WeakMap<Window, HoldController>();
 
-const isArrow = (key: string): key is PickerArrow =>
+export const isArrow = (key: string): key is PickerArrow =>
   key === "ArrowUp" || key === "ArrowDown" || key === "ArrowLeft" || key === "ArrowRight";
 
 function createController(view: Window & typeof globalThis): HoldController {

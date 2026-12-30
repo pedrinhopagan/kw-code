@@ -4,7 +4,7 @@ import {
 } from "@t3tools/client-runtime/model-traits";
 import { providerModelKey, sortProviderModelItems } from "@t3tools/client-runtime/model-ordering";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
+import { ANTIGRAVITY_DEFAULT_MODEL, type ProviderOptionSelection } from "@t3tools/contracts/model";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { resolveSelectableModel } from "@t3tools/shared/model";
 import { useGT } from "gt-react";
@@ -22,7 +22,7 @@ import { registerModelPickerContent } from "~/modelPickerVisibility";
 import { isProviderInstancePickerReady, type ProviderInstanceEntry } from "~/providerInstances";
 import { PickerCursorScope } from "~/kw/picker-cursor/PickerCursor";
 import { useProviderOrder } from "~/kw/provider-order/useProviderOrder";
-import { type PickerArrow, useAltPickerHandle } from "./altHoldPicker";
+import { isArrow, type PickerArrow, useAltPickerHandle } from "./altHoldPicker";
 
 type PickerColumn = "account" | "model" | "effort";
 
@@ -41,7 +41,17 @@ const COLUMN = "flex flex-col overflow-y-auto overscroll-contain p-1 scrollbar-n
 const ROW =
   "flex h-6 w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-sm px-2 text-left text-xs whitespace-nowrap text-foreground outline-none hover:bg-foreground/[0.07] disabled:cursor-not-allowed disabled:opacity-50";
 
+export interface PanelEffort {
+  selected: ProviderOptionSelection | undefined;
+  onPick: (
+    instanceId: ProviderInstanceId,
+    model: string,
+    effort: ProviderOptionSelection | undefined,
+  ) => void;
+}
+
 interface AltPickerProps {
+  panelEffort?: PanelEffort | undefined;
   environmentId: EnvironmentId | null;
   activeInstanceId: ProviderInstanceId;
   activeModel: string;
@@ -99,6 +109,7 @@ export function AltPicker(props: AltPickerProps) {
     .filter(
       (entry) =>
         entry.instanceId === props.activeInstanceId ||
+        (props.panelEffort && entry.enabled) ||
         (isProviderInstancePickerReady(entry) &&
           (props.lockedProvider === null ||
             (entry.driverKind === props.lockedProvider &&
@@ -115,17 +126,27 @@ export function AltPicker(props: AltPickerProps) {
   const isPending =
     chosen.instanceId !== props.activeInstanceId || chosen.model !== props.activeModel;
   const traits: TraitsSelectionInput | null =
-    props.traits && shown && isPending
+    props.panelEffort && shown
       ? {
-          ...props.traits,
           provider: shown.entry.driverKind,
           instanceId: chosen.instanceId,
           model: chosen.model,
           models: shown.entry.models,
-          modelOptions: rememberedModelOptions(chosen.instanceId, chosen.model),
-          reportedModelSelection: null,
+          allowPromptInjectedEffort: false,
+          modelOptions:
+            !isPending && props.panelEffort.selected ? [props.panelEffort.selected] : undefined,
         }
-      : props.traits;
+      : props.traits && shown && isPending
+        ? {
+            ...props.traits,
+            provider: shown.entry.driverKind,
+            instanceId: chosen.instanceId,
+            model: chosen.model,
+            models: shown.entry.models,
+            modelOptions: rememberedModelOptions(chosen.instanceId, chosen.model),
+            reportedModelSelection: null,
+          }
+        : props.traits;
 
   const chooseAccount = (instanceId: ProviderInstanceId) => {
     const account = accounts.find(({ entry }) => entry.instanceId === instanceId);
@@ -153,37 +174,38 @@ export function AltPicker(props: AltPickerProps) {
     row?.scrollIntoView({ block: "nearest" });
   };
 
+  const navigate = (arrow: PickerArrow) => {
+    const root = rootRef.current;
+    if (!root) return;
+    const active = root.ownerDocument.activeElement;
+    if (!root.contains(active)) land(altPickerEntryRow(root));
+    const from = root.ownerDocument.activeElement;
+    const column = COLUMNS.find((candidate) => from?.matches(ROWS[candidate]));
+    if (!from || !column) return;
+    root.querySelector("[data-picker-scope]")?.setAttribute("data-picker-keyboard", "");
+    const step = arrow === "ArrowDown" || arrow === "ArrowRight" ? 1 : -1;
+    if (arrow === "ArrowLeft" || arrow === "ArrowRight") {
+      const beside = COLUMNS[COLUMNS.indexOf(column) + step];
+      if (beside) land(chosenRow(root, beside));
+      return;
+    }
+    const rows = [...root.querySelectorAll<HTMLElement>(ROWS[column])];
+    const next = rows[rows.indexOf(from as HTMLElement) + step];
+    if (!next) return;
+    land(next);
+    if (column === "account") {
+      const instanceId = next.closest<HTMLElement>("[data-model-picker-provider]")?.dataset
+        .modelPickerProvider;
+      flushSync(() => chooseAccount(instanceId as ProviderInstanceId));
+    } else if (column === "model") {
+      const model = models[rows.indexOf(next)];
+      if (model) flushSync(() => setDraft({ instanceId: model.instanceId, model: model.slug }));
+    } else {
+      next.click();
+    }
+  };
   useAltPickerHandle({
-    navigate: (arrow: PickerArrow) => {
-      const root = rootRef.current;
-      if (!root) return;
-      const active = root.ownerDocument.activeElement;
-      if (!root.contains(active)) land(altPickerEntryRow(root));
-      const from = root.ownerDocument.activeElement;
-      const column = COLUMNS.find((candidate) => from?.matches(ROWS[candidate]));
-      if (!from || !column) return;
-      root.querySelector("[data-picker-scope]")?.setAttribute("data-picker-keyboard", "");
-      const step = arrow === "ArrowDown" || arrow === "ArrowRight" ? 1 : -1;
-      if (arrow === "ArrowLeft" || arrow === "ArrowRight") {
-        const beside = COLUMNS[COLUMNS.indexOf(column) + step];
-        if (beside) land(chosenRow(root, beside));
-        return;
-      }
-      const rows = [...root.querySelectorAll<HTMLElement>(ROWS[column])];
-      const next = rows[rows.indexOf(from as HTMLElement) + step];
-      if (!next) return;
-      land(next);
-      if (column === "account") {
-        const instanceId = next.closest<HTMLElement>("[data-model-picker-provider]")?.dataset
-          .modelPickerProvider;
-        flushSync(() => chooseAccount(instanceId as ProviderInstanceId));
-      } else if (column === "model") {
-        const model = models[rows.indexOf(next)];
-        if (model) flushSync(() => setDraft({ instanceId: model.instanceId, model: model.slug }));
-      } else {
-        next.click();
-      }
-    },
+    navigate,
     pickNumber: (number) => {
       const model = models[number - 1];
       if (!model) return;
@@ -197,7 +219,23 @@ export function AltPicker(props: AltPickerProps) {
   });
 
   return (
-    <div ref={rootRef} data-alt-picker>
+    <div
+      ref={rootRef}
+      data-alt-picker
+      onKeyDown={(event) => {
+        if (
+          !props.panelEffort ||
+          !isArrow(event.key) ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey
+        )
+          return;
+        event.preventDefault();
+        event.stopPropagation();
+        navigate(event.key);
+      }}
+    >
       <PickerCursorScope className="flex h-44 w-74 divide-x divide-border/60">
         {accounts.length > 1 ? (
           <div
@@ -255,15 +293,27 @@ export function AltPicker(props: AltPickerProps) {
             </button>
           ))}
         </div>
-        <div data-model-picker-effort className={cn(COLUMN, "w-21 shrink-0")}>
-          {traits ? <AltEffortLevels traits={traits} onChoose={pickPending} /> : null}
-        </div>
+        {traits ? (
+          <AltEffortLevels
+            traits={traits}
+            onChoose={pickPending}
+            onPickEffort={
+              props.panelEffort
+                ? (effort) => props.panelEffort?.onPick(chosen.instanceId, chosen.model, effort)
+                : undefined
+            }
+          />
+        ) : null}
       </PickerCursorScope>
     </div>
   );
 }
 
-function AltEffortLevels(props: { traits: TraitsSelectionInput; onChoose: () => void }) {
+function AltEffortLevels(props: {
+  traits: TraitsSelectionInput;
+  onChoose: () => void;
+  onPickEffort?: ((effort: ProviderOptionSelection | undefined) => void) | undefined;
+}) {
   const gt = useGT();
   const traits = useTraitsSelection(props.traits);
   const descriptor = [...traits.selectDescriptors, ...traits.booleanDescriptors].find(
@@ -274,32 +324,56 @@ function AltEffortLevels(props: { traits: TraitsSelectionInput; onChoose: () => 
     descriptor.type === "select"
       ? selectableProviderOptionChoices(descriptor).map((option) => ({
           id: option.id,
+          value: option.id,
           label: option.label,
           checked: option.id === traits.selectValue(descriptor),
           choose: () => traits.changeSelect(descriptor, option.id),
         }))
       : [true, false].map((value) => ({
           id: String(value),
+          value,
           label: value ? gt({ context: "option state" })`On` : gt({ context: "option state" })`Off`,
           checked: (descriptor.currentValue === true) === value,
           choose: () => traits.changeBoolean(descriptor.id, value),
         }));
+  const automatic = props.onPickEffort && !props.traits.modelOptions?.length;
   const locked =
     traits.ultrathinkInBodyText && descriptor.id === traits.primarySelectDescriptor?.id;
   return (
-    <div role="radiogroup" aria-label={descriptor.label}>
+    <div
+      data-model-picker-effort
+      className={cn(COLUMN, "w-21 shrink-0")}
+      role="radiogroup"
+      aria-label={descriptor.label}
+    >
+      {props.onPickEffort ? (
+        <button
+          type="button"
+          role="radio"
+          tabIndex={-1}
+          aria-checked={automatic}
+          data-effort-row
+          data-effort-level="auto"
+          className={ROW}
+          onClick={() => props.onPickEffort?.(undefined)}
+        >{gt`Auto`}</button>
+      ) : null}
       {levels.map((level) => (
         <button
           key={level.id}
           type="button"
           role="radio"
           tabIndex={-1}
-          aria-checked={level.checked}
+          aria-checked={!automatic && level.checked}
           data-effort-row
           data-effort-level={level.label}
           disabled={locked}
           className={ROW}
           onClick={() => {
+            if (props.onPickEffort) {
+              props.onPickEffort({ id: descriptor.id, value: level.value });
+              return;
+            }
             props.onChoose();
             if (!level.checked) level.choose();
           }}

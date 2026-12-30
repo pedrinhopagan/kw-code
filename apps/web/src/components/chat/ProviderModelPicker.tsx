@@ -36,7 +36,7 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 // #region kw:imports
-import { AltPicker, altPickerEntryRow } from "~/kw/alt-hold-picker/AltPicker";
+import { AltPicker, altPickerEntryRow, type PanelEffort } from "~/kw/alt-hold-picker/AltPicker";
 import { useOpenedByAltHold } from "~/kw/alt-hold-picker/altHoldPicker";
 import { PickerCursorScope } from "~/kw/picker-cursor/PickerCursor";
 import type { TraitsSelectionInput } from "./TraitsPicker";
@@ -144,18 +144,18 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   effortColumn?: ReactNode;
   footer?: ReactNode;
   // #region kw:branch-actions
-  popupHeader?: ReactNode;
   triggerIcon?: ReactNode;
   // #endregion kw:branch-actions
   // #region kw:alt-hold-picker
   altPickerTraits?: TraitsSelectionInput | null;
+  panelEffort?: PanelEffort;
   // #endregion kw:alt-hold-picker
 }) {
   const composerFloatingLayerProps = useComposerMenuProps();
   const [uncontrolledIsMenuOpen, setUncontrolledIsMenuOpen] = useState(false);
   const isMenuOpen = props.open ?? uncontrolledIsMenuOpen;
   // #region kw:alt-hold-picker
-  const openedByAltHold = useOpenedByAltHold(isMenuOpen);
+  const compactPicker = useOpenedByAltHold(isMenuOpen) || props.panelEffort !== undefined;
   // #endregion kw:alt-hold-picker
   const registry = useContext(RegistryContext);
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
@@ -522,7 +522,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           isCoarsePointer
             ? popupRef
             : () =>
-                openedByAltHold && popupRef.current
+                compactPicker && popupRef.current
                   ? altPickerEntryRow(popupRef.current)
                   : searchInputRef.current
         }
@@ -537,11 +537,8 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
         padding="none"
         touchBackdrop
       >
-        {/* #region kw:branch-actions */}
-        {props.popupHeader}
-        {/* #endregion kw:branch-actions */}
         {/* #region kw:alt-hold-picker */}
-        {openedByAltHold ? (
+        {compactPicker ? (
           <AltPicker
             environmentId={props.environmentId}
             activeInstanceId={activeInstanceId}
@@ -551,6 +548,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             instanceEntries={props.instanceEntries}
             modelOptionsByInstance={props.modelOptionsByInstance}
             traits={props.altPickerTraits ?? null}
+            panelEffort={props.panelEffort}
             getModelDisabledReason={props.getModelDisabledReason}
             onPick={props.onInstanceModelChange}
           />

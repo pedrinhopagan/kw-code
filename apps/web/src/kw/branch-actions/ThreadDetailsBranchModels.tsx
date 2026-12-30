@@ -50,25 +50,21 @@ export function ThreadDetailsBranchModels(props: {
             )}
             size="xs"
             popupAlign="end"
-            triggerClassName="h-7 w-full min-w-0 px-1.5 [&>span:last-child]:hidden"
-            triggerDetail={label}
+            triggerClassName="h-6 w-full min-w-0 px-1.5 [&>span:last-child]:hidden"
+            triggerDetail={[label, choice.effort?.value]
+              .filter((part) => part !== undefined)
+              .join(" · ")}
+            panelEffort={{
+              selected: choice.effort,
+              onPick: (instanceId, model, effort) =>
+                props.onChange(task, { instanceId, model, effort }),
+            }}
             triggerIcon={
               <span className="flex items-center gap-1.5 text-xs">
                 <Icon className="size-3.5" aria-hidden />
                 {label}
                 <ChevronDownIcon className="size-3" aria-hidden />
               </span>
-            }
-            popupHeader={
-              <div className="flex items-center gap-2 border-b border-border/70 px-3 py-2">
-                <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="text-sm font-medium">{label}</span>
-                <span className="truncate text-xs text-muted-foreground">
-                  {task === "commit"
-                    ? gt`Modelo que escreve a mensagem`
-                    : gt`Modelo que resolve o merge`}
-                </span>
-              </div>
             }
             onInstanceModelChange={(instanceId, model) =>
               props.onChange(task, { instanceId, model })
