@@ -77,7 +77,7 @@ class T3KeyboardCommandsView(
     val ctrl = event.keyCode == KeyEvent.KEYCODE_CTRL_LEFT || event.keyCode == KeyEvent.KEYCODE_CTRL_RIGHT
     if (event.action == KeyEvent.ACTION_UP && ctrl) endThreadPicker(!event.isCanceled)
     if (event.action != KeyEvent.ACTION_DOWN) return false
-    if (ctrl && !event.isShiftPressed && !event.isAltPressed && !event.isMetaPressed) {
+    if (ctrl && !event.isAltPressed && !event.isMetaPressed) {
       if (!pickingThread && event.repeatCount == 0 && enabledCommands.contains("pickerHold")) {
         pickingThread = true
         val command = "pickerHold"
@@ -85,11 +85,11 @@ class T3KeyboardCommandsView(
       }
       return false
     }
-    if (!pickingThread) return false
+    if (!pickingThread || event.keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || event.keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT) return false
     val command = when {
-      !event.isCtrlPressed || event.isAltPressed || event.isMetaPressed || event.isShiftPressed -> null
-      event.keyCode == KeyEvent.KEYCODE_DPAD_UP -> "pickerUp"
-      event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> "pickerDown"
+      !event.isCtrlPressed || event.isAltPressed || event.isMetaPressed -> null
+      event.keyCode == KeyEvent.KEYCODE_DPAD_UP -> if (event.isShiftPressed) "pickerLeft" else "pickerUp"
+      event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> if (event.isShiftPressed) "pickerRight" else "pickerDown"
       event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT -> "pickerLeft"
       event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT -> "pickerRight"
       else -> null

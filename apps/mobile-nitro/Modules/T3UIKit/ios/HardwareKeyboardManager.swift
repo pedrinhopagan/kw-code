@@ -191,7 +191,7 @@ final class T3JumpModifierMonitor {
       let code = key.keyCode
       if code == .keyboardLeftControl || code == .keyboardRightControl {
         if press.phase == .began && !pickingThread &&
-          key.modifierFlags.subtracting([.control, .alphaShift, .numericPad]).isEmpty {
+          key.modifierFlags.subtracting([.control, .shift, .alphaShift, .numericPad]).isEmpty {
           pickingThread = onPicker?("pickerHold") == true
         } else if press.phase == .ended || press.phase == .cancelled {
           endPicker(commit: press.phase == .ended)
@@ -201,8 +201,9 @@ final class T3JumpModifierMonitor {
       guard pickingThread, press.phase == .began else { continue }
       let command: String
       switch code {
-      case .keyboardUpArrow: command = "pickerUp"
-      case .keyboardDownArrow: command = "pickerDown"
+      case .keyboardLeftShift, .keyboardRightShift: continue
+      case .keyboardUpArrow: command = key.modifierFlags.contains(.shift) ? "pickerLeft" : "pickerUp"
+      case .keyboardDownArrow: command = key.modifierFlags.contains(.shift) ? "pickerRight" : "pickerDown"
       case .keyboardLeftArrow: command = "pickerLeft"
       case .keyboardRightArrow: command = "pickerRight"
       default:

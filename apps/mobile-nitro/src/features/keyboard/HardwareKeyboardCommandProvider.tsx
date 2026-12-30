@@ -1,16 +1,13 @@
 // #region kw:ctrl-thread-picker
 import {
   createThreadPicker,
+  threadPickerAtom,
   isThreadPickerCommand,
   THREAD_PICKER_KEYS,
 } from "@t3tools/client-runtime/state/thread-list";
 import { useState } from "react";
-import { buildHomeProjectScopes } from "@t3tools/client-runtime/state/home-project-scopes";
-import { environmentProjects } from "../../state/threads.ts";
-import { readPreferences } from "../../state/preferences.ts";
 import { openAppLink } from "../../navigation/rootNavigation.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { threadPickerAtom } from "./ThreadPickerOverlay.tsx";
 // #endregion kw:ctrl-thread-picker
 import { useAtomValue } from "@effect/atom-react";
 import { resolveThreadReferenceCopyTarget } from "@t3tools/client-runtime/thread-reference";
@@ -136,17 +133,7 @@ export function HardwareKeyboardCommandProvider() {
           command,
           activeThread,
           () => appAtomRegistry.get(environmentThreadShells.liveNavigationThreadShellsAtom),
-          () =>
-            buildHomeProjectScopes(
-              {
-                projects: appAtomRegistry.get(environmentProjects.projectsAtom),
-                environmentId: null,
-                projectGroupingMode: readPreferences().projectGroupingMode,
-              },
-              m,
-            ),
-          new Date().toISOString(),
-          (view) => appAtomRegistry.set(threadPickerAtom, view),
+          (row) => appAtomRegistry.set(threadPickerAtom, row),
         );
         if (ref) openAppLink({ kind: "thread", ...ref });
         return;
@@ -209,7 +196,7 @@ export function HardwareKeyboardCommandProvider() {
       }
     },
     // #region kw:ctrl-thread-picker
-    [activeRoute.name, activeThreadRef, copyTarget, picker, activeThread, m],
+    [activeRoute.name, activeThreadRef, copyTarget, picker, activeThread],
     // #endregion kw:ctrl-thread-picker
   );
 

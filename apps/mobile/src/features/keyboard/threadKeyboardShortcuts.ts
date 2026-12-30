@@ -1,3 +1,28 @@
+// #region kw:ctrl-thread-picker
+import {
+  attachThreadPickerList,
+  type ThreadPickerLists,
+} from "@t3tools/client-runtime/state/thread-list";
+import { type RefObject } from "react";
+import type { LegendListRef } from "@legendapp/list/react-native";
+
+export function bindThreadPickerList(
+  visible: boolean,
+  lists: ThreadPickerLists | undefined,
+  key: string | undefined,
+  items: readonly { readonly key: string }[],
+  ref: RefObject<LegendListRef | null>,
+  bindContainer: (node: unknown) => void,
+) {
+  const index = visible && key ? items.findIndex((item) => item.key === `list-thread:${key}`) : -1;
+  return (node: unknown) => {
+    bindContainer(node);
+    if (!node || !visible) return;
+    if (index >= 0) void ref.current?.scrollToIndex({ index, animated: false, viewPosition: 0.5 });
+    return attachThreadPickerList(lists);
+  };
+}
+// #endregion kw:ctrl-thread-picker
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   createThreadJumpHints,

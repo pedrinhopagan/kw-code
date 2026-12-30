@@ -39,6 +39,9 @@ import {
   partitionThreadList,
   resolveThreadListSection,
   searchThreadList,
+  // #region kw:ctrl-thread-picker
+  type ThreadPickerLists,
+  // #endregion kw:ctrl-thread-picker
   type ThreadListMessageMatches,
   type ThreadListSection,
 } from "./threadList.ts";
@@ -531,6 +534,9 @@ function buildProjectFolderSections(input: {
   readonly startIndex: number;
   readonly selectedThreadKey: string | null;
 }): {
+  // #region kw:ctrl-thread-picker
+  readonly pickerThreads: EnvironmentThreadShell[];
+  // #endregion kw:ctrl-thread-picker
   readonly folders: ThreadListProjectFolder[];
   readonly visibleThreads: EnvironmentThreadShell[];
 } {
@@ -575,7 +581,9 @@ function buildProjectFolderSections(input: {
     });
     visibleThreads.push(...shown);
   }
-  return { folders, visibleThreads };
+  // #region kw:ctrl-thread-picker
+  return { folders, visibleThreads, pickerThreads: buckets.flat() };
+  // #endregion kw:ctrl-thread-picker
 }
 
 export interface ThreadListGroupHeading {
@@ -804,6 +812,9 @@ export interface ThreadListItem {
 }
 
 export interface ThreadListLayout {
+  // #region kw:ctrl-thread-picker
+  readonly pickerLists?: ThreadPickerLists;
+  // #endregion kw:ctrl-thread-picker
   readonly items: ThreadListItem[];
   readonly projectFolders?: ReadonlyArray<ThreadListProjectFolder> | null;
   readonly hiddenSettledCount: number;
@@ -1444,6 +1455,9 @@ export function buildThreadListItems(input: {
     }
   };
   push("pinned", orderedPinned, { variant: "card", snoozed: false, pinned: true });
+  // #region kw:ctrl-thread-picker
+  let pickerActiveThreads = orderedActive;
+  // #endregion kw:ctrl-thread-picker
   let folders: ThreadListProjectFolder[] | null = null;
   if (projectFolders !== null) {
     const built = buildProjectFolderSections({
@@ -1452,6 +1466,9 @@ export function buildThreadListItems(input: {
       startIndex: items.length,
       selectedThreadKey,
     });
+    // #region kw:ctrl-thread-picker
+    pickerActiveThreads = built.pickerThreads;
+    // #endregion kw:ctrl-thread-picker
     folders = built.folders;
     push("active", built.visibleThreads, { variant: "folder", snoozed: false, pinned: false });
   } else {
@@ -1484,6 +1501,15 @@ export function buildThreadListItems(input: {
   }
   return {
     items,
+    // #region kw:ctrl-thread-picker
+    pickerLists: {
+      pinnedThreads: orderedPinned,
+      activeThreads: pickerActiveThreads,
+      workingThreads: partition.workingThreads,
+      snoozedThreads: partition.snoozedThreads,
+      settledThreads: partition.settledThreads,
+    },
+    // #endregion kw:ctrl-thread-picker
     projectFolders: folders,
     hiddenSettledCount: shelves.hiddenSettledCount,
     listedSettledThreads: shelves.listedSettledThreads,

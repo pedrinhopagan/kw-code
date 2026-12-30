@@ -1,3 +1,7 @@
+// #region kw:ctrl-thread-picker
+import { threadPickerAtom } from "@t3tools/client-runtime/state/thread-list";
+import { bindThreadPickerList } from "../keyboard/threadKeyboardShortcuts";
+// #endregion kw:ctrl-thread-picker
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import {
@@ -193,7 +197,11 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     searching ? searchThreadShellsAtom : steadyNavigationThreadShellsAtom,
     tabActive,
   );
-  const selectedThreadKey = useSidebarRowThreadKey(props.selectedThreadKey);
+  // #region kw:ctrl-thread-picker
+  const pickerRow = useAtomValue(threadPickerAtom);
+  const openThreadKey = useSidebarRowThreadKey(props.selectedThreadKey);
+  const selectedThreadKey = pickerRow?.key ?? openThreadKey;
+  // #endregion kw:ctrl-thread-picker
   const { environments: workspaceEnvironments, state: catalogState } = useWorkspaceState();
   const environmentLabelsById = useSavedEnvironmentLabels();
   const openSwipeableRef = useRef<SwipeableMethods | null>(null);
@@ -529,6 +537,16 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     onScroll: onFabScroll,
     onScrollBeginDrag: handleScrollBeginDrag,
   });
+  // #region kw:ctrl-thread-picker
+  const bindPickerContainer = bindThreadPickerList(
+    listActive,
+    threadListLayout.pickerLists,
+    pickerRow?.key,
+    listItems,
+    listRef,
+    bindContainer,
+  );
+  // #endregion kw:ctrl-thread-picker
   const jumpHintByKey = useThreadJumpShortcuts(
     threadListItems,
     listActive,
@@ -682,7 +700,9 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             searchQuery={searchMatch ? threadSearch.query : ""}
             pane="sidebar"
             selected={
-              !activeNewTask &&
+              // #region kw:ctrl-thread-picker
+              (!activeNewTask || pickerRow !== null) &&
+              // #endregion kw:ctrl-thread-picker
               scopedThreadKey(thread.environmentId, thread.id) === selectedThreadKey
             }
             fullSwipeWidth={props.width - 20}
@@ -896,7 +916,9 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     return (
       <>
         {header}
-        <View ref={bindContainer} className="flex-1">
+        {/* #region kw:ctrl-thread-picker */}
+        <View ref={bindPickerContainer} className="flex-1">
+          {/* #endregion kw:ctrl-thread-picker */}
           <SwipeableScrollGateProvider enabled={swipeEnabled}>
             <GestureDetector gesture={sidebarScrollGesture}>
               <AnimatedLegendList
@@ -953,7 +975,9 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   return (
     <View testID="thread-navigation-sidebar" className="flex-1 bg-header">
       <View
-        ref={bindContainer}
+        // #region kw:ctrl-thread-picker
+        ref={bindPickerContainer}
+        // #endregion kw:ctrl-thread-picker
         className="flex-1"
         style={{
           marginHorizontal: 4,

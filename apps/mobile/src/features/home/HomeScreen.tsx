@@ -1,3 +1,7 @@
+// #region kw:ctrl-thread-picker
+import { threadPickerAtom } from "@t3tools/client-runtime/state/thread-list";
+import { bindThreadPickerList } from "../keyboard/threadKeyboardShortcuts";
+// #endregion kw:ctrl-thread-picker
 import {
   createListedThreadGroupsCache,
   createThreadGroupDestinationsCache,
@@ -286,7 +290,10 @@ export function HomeScreen(props: HomeScreenProps) {
   const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
   const activeNewTask = useActiveNewTask();
   const sidebarRowThreadKey = useSidebarRowThreadKey(primaryColumn?.selectedThreadKey ?? null);
-  const selectedThreadKey = activeNewTask ? null : sidebarRowThreadKey;
+  // #region kw:ctrl-thread-picker
+  const pickerRow = useAtomValue(threadPickerAtom);
+  const selectedThreadKey = pickerRow?.key ?? (activeNewTask ? null : sidebarRowThreadKey);
+  // #endregion kw:ctrl-thread-picker
   const fullSwipeWidth = primaryColumn && columnMetrics ? columnMetrics.width - 20 : undefined;
   const queuedThreadKeys = useQueuedThreadKeys();
   const openSwipeableRef = useRef<SwipeableMethods | null>(null);
@@ -674,6 +681,16 @@ export function HomeScreen(props: HomeScreenProps) {
     scopedProjectGroup?.key ?? null,
     () => listRef.current?.getState(),
   );
+  // #region kw:ctrl-thread-picker
+  const bindPickerContainer = bindThreadPickerList(
+    props.visible && tabActive,
+    threadListLayout.pickerLists,
+    pickerRow?.key,
+    homeListItems,
+    listRef,
+    bindContainer,
+  );
+  // #endregion kw:ctrl-thread-picker
   const jumpHintByKey = useThreadJumpShortcuts(
     threadListItems,
     props.visible && tabActive,
@@ -1145,7 +1162,9 @@ export function HomeScreen(props: HomeScreenProps) {
     <View className={containerClassName}>
       <ScreenContent surface="screen">
         <View
-          ref={bindContainer}
+          // #region kw:ctrl-thread-picker
+          ref={bindPickerContainer}
+          // #endregion kw:ctrl-thread-picker
           className={cn("flex-1", Platform.OS !== "android" && contentBackground)}
         >
           <SwipeableScrollGateProvider enabled={swipeEnabled} activation={swipeRowActivation}>

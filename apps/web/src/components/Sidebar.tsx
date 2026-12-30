@@ -246,7 +246,12 @@ import { createSidebarListMotion } from "./Sidebar.motion";
 import { createSidebarShiftGuard } from "./Sidebar.shiftGuard";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "./Sidebar.snooze";
 // #region kw:imports
-import { ThreadPicker } from "~/kw/ctrl-thread-picker/ThreadPicker";
+import {
+  ThreadPicker,
+  revealPickerRow,
+  inSidebarOrder,
+} from "~/kw/ctrl-thread-picker/ThreadPicker";
+import type { ThreadPickerRow } from "@t3tools/client-runtime/state/thread-list";
 import {
   clusterRowsByProject,
   clusteredProjects,
@@ -1525,6 +1530,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
+  // #region kw:ctrl-thread-picker
+  const [pickerRow, setPickerRow] = useState<ThreadPickerRow | null>(null);
+  const listedRowKey = pickerRow?.key ?? routeRowThreadKey;
+  // #endregion kw:ctrl-thread-picker
   const {
     pinnedThreads,
     draggableThreadKeys,
@@ -1570,7 +1579,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     optimisticDrop,
     threads: listedThreads,
     delegatedUnderParent,
-    routeRowThreadKey,
+    // #region kw:ctrl-thread-picker
+    routeRowThreadKey: listedRowKey,
+    // #endregion kw:ctrl-thread-picker
     departingThreadKey,
     folderGroups: boringSidebarEnabled
       ? scopedProjectGroups.length === 0
@@ -2613,7 +2624,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             composerDraftHasUserContent(store.draftsByThreadKey[draftKey])),
       ),
   );
-  const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
+  // #region kw:ctrl-thread-picker
+  const buildSidebarItems = (allShelves: boolean): readonly SidebarListItem[] => {
+    // #endregion kw:ctrl-thread-picker
     const rowsOf = (
       list: readonly EnvironmentThreadShell[],
       section: SidebarSection,
@@ -2641,7 +2654,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             section,
             group,
             // A collapsed group keeps the open thread's row, so the user can see where they are.
-            ...(outline.collapsed && key !== routeRowThreadKey ? { hidden: true } : {}),
+            // #region kw:ctrl-thread-picker
+            ...(outline.collapsed && key !== listedRowKey ? { hidden: true } : {}),
+            // #endregion kw:ctrl-thread-picker
           },
         ];
       });
@@ -2659,7 +2674,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             projectOf,
             rowsOf,
             collapsedIds: projectClusters.collapsedIds,
-            routeRowThreadKey,
+            routeRowThreadKey: listedRowKey,
             ...(section === "active" || section === "working"
               ? { rankOf: projectClusterOrder.rankOf }
               : {}),
@@ -2692,13 +2707,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (workingThreads.length > 0) {
       items.push({ kind: "marker", marker: "working-header" });
       // #region kw:sidebar-project-clusters
-      items.push(...clusteredRowsOf(visibleWorkingThreads, "working"));
+      items.push(
+        ...clusteredRowsOf(allShelves ? workingThreads : visibleWorkingThreads, "working"),
+      );
       // #endregion kw:sidebar-project-clusters
     }
     if (snoozedThreads.length > 0) {
       items.push({ kind: "marker", marker: "snoozed-header" });
       // #region kw:sidebar-project-clusters
-      items.push(...clusteredRowsOf(visibleSnoozedThreads, "snoozed"));
+      items.push(
+        ...clusteredRowsOf(allShelves ? snoozedThreads : visibleSnoozedThreads, "snoozed"),
+      );
       // #endregion kw:sidebar-project-clusters
     }
     items.push({ kind: "marker", marker: "settled-header" });
@@ -2706,7 +2725,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     items.push({ kind: "marker", marker: "settled-placeholder" });
     items.push(...settledRows);
     return items;
-  })();
+    // #region kw:ctrl-thread-picker
+  };
+  const sidebarListItemsFresh = buildSidebarItems(false);
+  // #endregion kw:ctrl-thread-picker
   // Preserve the list while streamed updates leave order unchanged to retain row memoization.
   // #region kw:sidebar-project-clusters
   const sidebarListItemsKey = sidebarListItemsFresh
@@ -2751,7 +2773,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       .join("\n") ?? "",
     draftIds.join("\n"),
   ].join("\0");
-  const listMotionAnimate = dragState === null && sidebarListItems.length + draftIds.length > 0;
+  // #region kw:ctrl-thread-picker
+  const listMotionAnimate =
+    !pickerRow && dragState === null && sidebarListItems.length + draftIds.length > 0;
+  // #endregion kw:ctrl-thread-picker
   // Cache on both fields so layout-key changes trigger the effect even when animate is unchanged.
   const listMotionPass = { layoutKey: listMotionLayoutKey, animate: listMotionAnimate };
   const shelfLayoutKey = [
@@ -4000,30 +4025,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       {/* #region kw:ctrl-thread-picker */}
       <ThreadPicker
         current={newThreadContext.activeThread}
-        rows={sidebarListItems}
-        pinnedThreads={pinnedThreads}
-        activeThreads={activeThreads}
-        workingThreads={workingThreads}
-        snoozedThreads={snoozedThreads}
-        settledThreads={settledThreads}
-        projectOf={projectOf}
-        rankOf={projectClusterOrder.rankOf}
-        rowProps={(thread) => {
-          const key = `${thread.environmentId}:${thread.projectId}` as const;
-          return {
-            layout: rowLayout,
-            project: projectByKey.get(key) ?? null,
-            projectDisplayName: projectDisplayNameByKey.get(key) ?? null,
-            projectIconFallbacks: projectIconFallbacksByKey.get(key),
-            environmentLabel: environmentLabelById.get(thread.environmentId) ?? null,
-            environmentMachine: environmentMachineById.get(thread.environmentId) ?? "server",
-            providerEntryByInstanceId:
-              providerEntriesByEnvironment.get(thread.environmentId) ?? EMPTY_PROVIDER_ENTRIES,
-            multiplePullRequestsSupported: serverConfigs.has(thread.environmentId),
-            timestampFormat,
-            wokeAt: threadWokeAt(thread, { now: snoozeNow }),
-          };
-        }}
+        enabled={showThreadList && !dragState && !renamingThreadRef}
+        contentRef={sidebarContentRef}
+        selected={pickerRow}
+        show={setPickerRow}
+        read={() =>
+          inSidebarOrder(
+            {
+              pinnedThreads,
+              activeThreads,
+              workingThreads,
+              snoozedThreads,
+              settledThreads,
+            },
+            buildSidebarItems(true),
+            projectFolders,
+          )
+        }
         onNavigate={(ref) => {
           if (sectionByThreadKey.has(scopedThreadKey(ref))) void navigateToThread(ref);
         }}
@@ -4298,6 +4316,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   role="presentation"
                   className={cn(
                     "relative flex flex-col gap-px",
+                    // #region kw:ctrl-thread-picker
+                    "[&_[data-thread-picker]]:scroll-my-10 [&_[data-thread-picker]]:bg-primary/12 [&_[data-thread-picker]]:text-sidebar-foreground [&_[data-thread-picker]]:opacity-100 [&_[data-thread-picker]]:inset-ring-2 [&_[data-thread-picker]]:inset-ring-primary/75",
+                    // #endregion kw:ctrl-thread-picker
                     sidebarListItems.length > 0 && "flex-1",
                     actionSweep !== null && "**:pointer-events-none",
                     // Projected rows (two boundary labels, two hints) extend the scroll range; a range that
@@ -4403,7 +4424,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           wokeAt={threadWokeAt(thread, { now: snoozeNow })}
                           isActive={routeRowThreadKey === threadKey}
-                          revealRef={routeRowThreadKey === threadKey ? revealActiveRow : undefined}
+                          // #region kw:ctrl-thread-picker
+                          revealRef={
+                            pickerRow
+                              ? pickerRow.key === threadKey
+                                ? revealPickerRow
+                                : undefined
+                              : routeRowThreadKey === threadKey
+                                ? revealActiveRow
+                                : undefined
+                          }
+                          // #endregion kw:ctrl-thread-picker
                           isRouteThread={routeThreadKey === threadKey}
                           readOpensPullRequestsInRightPanel={readOpensPullRequestsInRightPanel}
                           jumpLabel={showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null}

@@ -1,5 +1,8 @@
 // #region kw:ctrl-thread-picker
-import { ThreadPickerOverlay } from "../keyboard/ThreadPickerOverlay.tsx";
+import {
+  attachThreadPickerList,
+  threadPickerAtom,
+} from "@t3tools/client-runtime/state/thread-list";
 // #endregion kw:ctrl-thread-picker
 import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
 import { foldSearchText } from "@t3tools/shared/path";
@@ -662,7 +665,11 @@ function ChatsContent() {
     typeof selectedSplitDetail.params.threadId === "string"
       ? `${selectedSplitDetail.params.environmentId}:${selectedSplitDetail.params.threadId}`
       : null;
-  const selectedThreadKey = useSidebarRowThreadKey(openSplitThreadKey);
+  // #region kw:ctrl-thread-picker
+  const pickerRow = useAtomValue(threadPickerAtom);
+  const openThreadKey = useSidebarRowThreadKey(openSplitThreadKey);
+  const selectedThreadKey = pickerRow?.key ?? openThreadKey;
+  // #endregion kw:ctrl-thread-picker
   const [query, setQuery] = useState("");
   const searchQuery = query.trim();
   const searching = searchQuery !== "";
@@ -1465,10 +1472,25 @@ function ChatsContent() {
   useLayoutEffect(() => spacing?.subscribe(), [spacing]);
   const gap = spacing === null ? 0 : shelfGap;
   const renderers = spacing?.renderers ?? chatRenderers;
+  // #region kw:ctrl-thread-picker
+
+  const pickerItem = pickerRow
+    ? items.find(
+        (entry) => entry.type === "list-thread" && entry.key === `list-thread:${pickerRow.key}`,
+      )
+    : undefined;
+  const pickerAnchor =
+    pickerItem?.type === "list-thread"
+      ? { key: pickerItem.key, type: threadRowCellType(pickerItem.item), alignment: 0.5 }
+      : undefined;
+  // #endregion kw:ctrl-thread-picker
   const chatsList = useMemo(
     () => (
       <List
         dataSource={rows}
+        // #region kw:ctrl-thread-picker
+        {...(pickerAnchor && { anchorItem: pickerAnchor })}
+        // #endregion kw:ctrl-thread-picker
         renderers={renderers}
         estimatedItemSize={72}
         contentPadding={{
@@ -1480,7 +1502,16 @@ function ChatsContent() {
         layout={{ flex: 1 }}
       />
     ),
-    [rows, renderers, horizontalInsets.left, horizontalInsets.right, listBottomPadding],
+    // #region kw:ctrl-thread-picker
+    [
+      rows,
+      renderers,
+      horizontalInsets.left,
+      horizontalInsets.right,
+      listBottomPadding,
+      pickerAnchor,
+    ],
+    // #endregion kw:ctrl-thread-picker
   );
 
   const hasAnyThreads =
@@ -1860,7 +1891,13 @@ function ChatsContent() {
   };
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: inSidebar ? theme.drawer : theme.screen }}>
+    // #region kw:ctrl-thread-picker
+    <View
+      ref={(node) => (node && focused ? attachThreadPickerList(layout.pickerLists) : undefined)}
+      layout={{ flex: 1 }}
+      style={{ background: inSidebar ? theme.drawer : theme.screen }}
+    >
+      {/* #endregion kw:ctrl-thread-picker */}
       {focused ? null : <HiddenInboxObserver searching={searching} />}
       <NavigationBar
         title={{
@@ -1964,7 +2001,6 @@ function ChatsContent() {
         />
       )}
       {/* #region kw:ctrl-thread-picker */}
-      {focused ? <ThreadPickerOverlay home /> : null}
       {/* #endregion kw:ctrl-thread-picker */}
     </View>
   );

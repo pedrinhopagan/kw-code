@@ -1,108 +1,16 @@
 // #region kw:ctrl-thread-picker
 import {
   createThreadPicker,
-  mobileThreadPickerWindow,
+  threadPickerAtom,
   THREAD_PICKER_KEYS,
   isThreadPickerCommand,
-  type ThreadPickerView,
 } from "@t3tools/client-runtime/state/thread-list";
-import { useWindowDimensions, View } from "react-native";
 import { useAtomValue } from "@effect/atom-react";
-import { buildHomeProjectScopes } from "@t3tools/client-runtime/state/home-project-scopes";
-import { environmentProjects } from "../../state/projects";
-import { readMobileProjectGroupingSettings } from "../../state/project-grouping";
-import { threadListEnvironmentsAtom } from "../../state/presentation";
-import { ThreadListRow } from "../threads/thread-list-items";
-import { useThreadRowLayout } from "../threads/thread-row-layout";
+import { View } from "react-native";
 import { AppText } from "../../components/ui/AppText";
 import { useBarInset } from "../../components/ui/useBarInset";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentThreadShells } from "../../state/threads";
-
-const noop = () => {};
-const noopAsync = async () => false;
-
-function ThreadPickerCard({ selection }: { selection: ThreadPickerView }) {
-  const messages = useMessages();
-  const top = useBarInset() + 8;
-  const { height } = useWindowDimensions();
-  const rowLayout = useThreadRowLayout();
-  const environments = useAtomValue(threadListEnvironmentsAtom);
-  const panel = mobileThreadPickerWindow(
-    selection,
-    height - top - 24,
-    environments.providersByEnvironmentId,
-    messages,
-  );
-  const pickerLabels = {
-    idle: msg({ context: "agent status" })`Idle`,
-    working: msg({ context: "thread list section" })`Working`,
-    snoozed: msg({ context: "thread list section" })`Snoozed`,
-    settled: msg({ context: "thread list section" })`Settled`,
-  };
-  return (
-    <View
-      pointerEvents="none"
-      accessibilityLiveRegion="polite"
-      className="absolute inset-x-4 z-[101] gap-1 overflow-hidden rounded-2xl border border-border bg-card-alt p-3"
-      style={{ top, height: panel.height }}
-    >
-      <AppText className="px-2 text-xs font-medium text-muted-foreground">
-        {messages(pickerLabels[selection.group.status])} · {selection.index + 1} /{" "}
-        {selection.group.threads.length}
-      </AppText>
-      {panel.groups.map(({ key, title, count, rows }) => (
-        <View key={key}>
-          {title && (
-            <AppText className="px-2 py-1 text-xs font-medium" numberOfLines={1}>
-              {title} · {count}
-            </AppText>
-          )}
-          {rows.map((row) => (
-            <ThreadListRow
-              key={`${row.thread.environmentId}:${row.thread.id}`}
-              {...row}
-              preview
-              pane="sidebar"
-              variant="card"
-              environmentMachine={environments.machineByEnvironmentId.get(row.thread.environmentId)}
-              environmentLabel={null}
-              rowLayout={rowLayout}
-              snoozePresetMinute={undefined}
-              resolvedSnoozePresets={undefined}
-              onSelectThread={noop}
-              onOpenThreadPullRequests={noop}
-              onDeleteThread={noop}
-              onNewThreadOnBranch={noop}
-              onRenameThread={noop}
-              onRegenerateThreadTitle={noop}
-              onSettleThread={noopAsync}
-              onSnoozeThread={noop}
-              onUnsnoozeThread={noop}
-              onUnsettleThread={noop}
-              onArchiveThread={noop}
-              onPinThread={noop}
-              onUnpinThread={noop}
-              onSetThreadAutoSettle={noop}
-              settlementSupported={false}
-              snoozeSupported={false}
-              snoozePresets={undefined}
-              pinningSupported={false}
-              autoSettleOptOutSupported={false}
-              titleRegenerationSupported={false}
-              canOperateThread={false}
-              triageOnly={false}
-              canShareWithGuest={false}
-              canMoveThreads={false}
-              onSwipeableWillOpen={noop}
-              onSwipeableClose={noop}
-            />
-          ))}
-        </View>
-      ))}
-    </View>
-  );
-}
 // #endregion kw:ctrl-thread-picker
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { msg, useMessages } from "gt-react-native";
@@ -166,7 +74,8 @@ export function HardwareKeyboardCommandProvider({
   const closePalette = useCallback(() => setPaletteOpen(false), []);
   // #region kw:ctrl-thread-picker
   const [picker] = useState(createThreadPicker);
-  const [selection, showSelection] = useState<ThreadPickerView | null>(null);
+  const selection = useAtomValue(threadPickerAtom);
+  const pickerTop = useBarInset();
   const pickerOpen = selection !== null;
   // #endregion kw:ctrl-thread-picker
   const activeThreadRef = useMemo(() => parseActiveThreadPath(pathname), [pathname]);
@@ -213,6 +122,7 @@ export function HardwareKeyboardCommandProvider({
     () => () => {
       // #region kw:ctrl-thread-picker
       picker.cancel();
+      appAtomRegistry.set(threadPickerAtom, null);
       // #endregion kw:ctrl-thread-picker
       if (copyFeedbackTimerRef.current !== null) {
         clearTimeout(copyFeedbackTimerRef.current);
@@ -268,17 +178,7 @@ export function HardwareKeyboardCommandProvider({
           command,
           activeThread,
           () => appAtomRegistry.get(environmentThreadShells.liveNavigationThreadShellsAtom),
-          () =>
-            buildHomeProjectScopes(
-              {
-                projects: appAtomRegistry.get(environmentProjects.projectsAtom),
-                environmentId: null,
-                projectGroupingMode: readMobileProjectGroupingSettings().sidebarProjectGroupingMode,
-              },
-              messages,
-            ),
-          new Date().toISOString(),
-          showSelection,
+          (row) => appAtomRegistry.set(threadPickerAtom, row),
         );
         if (ref) navigation.dispatch(selectWorkspaceDetail({ name: "Thread", params: ref }));
         return;
@@ -367,7 +267,18 @@ export function HardwareKeyboardCommandProvider({
       </T3KeyboardCommands>
       <GitActionProgressOverlay progress={copyFeedback} onDismiss={dismissCopyFeedback} />
       {/* #region kw:ctrl-thread-picker */}
-      {selection && <ThreadPickerCard selection={selection} />}
+      {selection && activeThreadRef && !workspaceHasColumns() && (
+        <View
+          pointerEvents="none"
+          accessibilityLiveRegion="polite"
+          style={{ top: pickerTop }}
+          className="absolute inset-x-0 z-[101] border-b border-primary bg-card-alt px-4 py-2"
+        >
+          <AppText numberOfLines={1} className="font-medium">
+            {selection.thread.title}
+          </AppText>
+        </View>
+      )}
       {/* #endregion kw:ctrl-thread-picker */}
     </CommandPaletteContext>
   );
