@@ -61,15 +61,34 @@ class T3KeyboardCommandsView(
   }
 
   // #region kw:ctrl-thread-picker
+  private val pickerHandler = android.os.Handler(android.os.Looper.getMainLooper())
+  private var showingPickerCue = false
+  private val showPickerCue = Runnable {
+    showingPickerCue = true
+    emitPickerCommand("pickerReady")
+  }
   private var pickerReadyAt: Long? = null
+    set(value) {
+      if (field == value) return
+      field = value
+      pickerHandler.removeCallbacks(showPickerCue)
+      if (showingPickerCue) {
+        showingPickerCue = false
+        emitPickerCommand("pickerCancel")
+      }
+      if (value != null) pickerHandler.postAtTime(showPickerCue, value)
+    }
+
+  private fun emitPickerCommand(command: String) {
+    onCommand(mapOf("command" to command))
+  }
   private var pickingThread = false
 
   private fun endThreadPicker(commit: Boolean) {
     pickerReadyAt = null
     if (!pickingThread) return
     pickingThread = false
-    val command = if (commit) "pickerRelease" else "pickerCancel"
-    onCommand(mapOf("command" to command))
+    emitPickerCommand(if (commit) "pickerRelease" else "pickerCancel")
   }
 
   private fun handleThreadPicker(event: KeyEvent): Boolean {

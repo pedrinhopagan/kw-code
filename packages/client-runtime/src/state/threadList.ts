@@ -585,6 +585,7 @@ export * from "./threadListLayout.ts";
 
 // #region kw:ctrl-thread-picker
 export const THREAD_PICKER_KEYS = [
+  "pickerReady",
   "pickerEnter",
   "pickerUp",
   "pickerDown",
@@ -742,6 +743,7 @@ export function createThreadPicker() {
   };
 }
 
+export const threadPickerReadyAtom = Atom.make(false);
 export const threadPickerAtom = Atom.make<ThreadPickerRow | null>(null);
 
 let mobilePickerLists: ThreadPickerLists | undefined;

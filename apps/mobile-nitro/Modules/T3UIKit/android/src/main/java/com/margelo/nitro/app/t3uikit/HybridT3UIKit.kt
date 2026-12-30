@@ -1626,15 +1626,33 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
     private var jumpModifierReported = false
 
     // #region kw:ctrl-thread-picker
+    private var showingPickerCue = false
+    private val showPickerCue = Runnable {
+      showingPickerCue = true
+      emitPickerCommand("pickerReady")
+    }
     private var pickerReadyAt: Long? = null
+      set(value) {
+        if (field == value) return
+        field = value
+        mainHandler.removeCallbacks(showPickerCue)
+        if (showingPickerCue) {
+          showingPickerCue = false
+          emitPickerCommand("pickerCancel")
+        }
+        if (value != null) mainHandler.postAtTime(showPickerCue, value)
+      }
+
+    private fun emitPickerCommand(command: String) {
+      hardwareCommandCallback?.callAndForget(command)
+    }
     private var pickingThread = false
 
     private fun endThreadPicker(commit: Boolean) {
       pickerReadyAt = null
       if (!pickingThread) return
       pickingThread = false
-      val command = if (commit) "pickerRelease" else "pickerCancel"
-      hardwareCommandCallback?.callAndForget(command)
+      emitPickerCommand(if (commit) "pickerRelease" else "pickerCancel")
     }
 
     private fun handleThreadPicker(event: KeyEvent): Boolean {

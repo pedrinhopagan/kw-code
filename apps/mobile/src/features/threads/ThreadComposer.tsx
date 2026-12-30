@@ -1,3 +1,6 @@
+// #region kw:ctrl-thread-picker
+import { threadPickerReadyAtom } from "@t3tools/client-runtime/state/thread-list";
+// #endregion kw:ctrl-thread-picker
 import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
@@ -298,6 +301,19 @@ function SendActionButton(props: {
     </Menu>
   );
 }
+
+// #region kw:ctrl-thread-picker
+function ThreadPickerCue({ radius }: { radius: number }) {
+  const ready = useAtomValue(threadPickerReadyAtom);
+  return ready ? (
+    <View
+      pointerEvents="none"
+      className="absolute inset-0 border border-primary opacity-65"
+      style={{ borderRadius: radius }}
+    />
+  ) : null;
+}
+// #endregion kw:ctrl-thread-picker
 
 export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps) {
   const gt = useGT();
@@ -1395,6 +1411,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
               </View>
             </View>
           </View>
+          {/* #region kw:ctrl-thread-picker */}
+          <ThreadPickerCue radius={usesLargeControls ? 31 : 27} />
+          {/* #endregion kw:ctrl-thread-picker */}
         </ComposerSurface>
 
         {props.connectionState === "connected" && operateDenied ? (

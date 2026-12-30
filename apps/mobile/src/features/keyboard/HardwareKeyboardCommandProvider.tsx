@@ -2,6 +2,7 @@
 import {
   createThreadPicker,
   threadPickerAtom,
+  threadPickerReadyAtom,
   THREAD_PICKER_KEYS,
   isThreadPickerCommand,
 } from "@t3tools/client-runtime/state/thread-list";
@@ -121,6 +122,7 @@ export function HardwareKeyboardCommandProvider({
     () => () => {
       // #region kw:ctrl-thread-picker
       picker.cancel();
+      appAtomRegistry.set(threadPickerReadyAtom, false);
       appAtomRegistry.set(threadPickerAtom, null);
       // #endregion kw:ctrl-thread-picker
       if (copyFeedbackTimerRef.current !== null) {
@@ -170,6 +172,10 @@ export function HardwareKeyboardCommandProvider({
     (command: HardwareKeyboardCommand) => {
       // #region kw:ctrl-thread-picker
       if (isThreadPickerCommand(command)) {
+        if (command === "pickerReady" || command === "pickerCancel") {
+          appAtomRegistry.set(threadPickerReadyAtom, command === "pickerReady");
+          if (command === "pickerReady" || !picker.isOpen()) return;
+        }
         const ref = picker.handleMobile(
           command,
           activeThread,

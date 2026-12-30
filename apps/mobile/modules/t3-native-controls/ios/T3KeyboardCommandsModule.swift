@@ -244,7 +244,20 @@ final class T3JumpModifierMonitor {
 
   // #region kw:ctrl-thread-picker
   var onPicker: ((String) -> Bool)?
-  private var pickerReadyAt: TimeInterval?
+  private var showingPickerCue = false
+  private var pickerReadyAt: TimeInterval? {
+    didSet {
+      if showingPickerCue {
+        showingPickerCue = false
+        _ = onPicker?("pickerCancel")
+      }
+      guard let deadline = pickerReadyAt else { return }
+      DispatchQueue.main.asyncAfter(deadline: .now() + max(0, deadline - ProcessInfo.processInfo.systemUptime)) { [weak self] in
+        guard let self, self.pickerReadyAt == deadline else { return }
+        self.showingPickerCue = self.onPicker?("pickerReady") == true
+      }
+    }
+  }
   private var pickingThread = false
 
   private func endPicker(commit: Bool) {

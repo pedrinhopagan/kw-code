@@ -1,3 +1,4 @@
+import "./ready.css";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { SidebarListItem } from "~/components/Sidebar.logic";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -123,8 +124,32 @@ export function ThreadPicker(props: {
     if (!win) return;
     const doc = win.document;
     let readyAt: number | null = null;
-    const cancel = () => {
+    let timer: number | undefined;
+    let cue: HTMLElement | null = null;
+    const available = () =>
+      enabled() &&
+      !isInsideKeybindingCapture(doc.activeElement) &&
+      !isCommandPaletteOpen() &&
+      !isRecentThreadSwitcherOpen() &&
+      !isModelPickerOpen(doc) &&
+      !isTerminalFocused(doc) &&
+      !isPreviewFocused(doc) &&
+      !doc.activeElement?.closest('[role="dialog"],[role="alertdialog"],[role="menu"]');
+    const showCue = () => {
+      if (!available()) return;
+      const panel = doc.querySelector<HTMLElement>('[data-slot="sidebar-inset"]');
+      const field = panel?.querySelector<HTMLElement>('[data-slot="composer-host"]');
+      cue = field?.checkVisibility() ? field : panel;
+      cue?.setAttribute("data-thread-picker-ready", "");
+    };
+    const clearReady = () => {
       readyAt = null;
+      win.clearTimeout(timer);
+      cue?.removeAttribute("data-thread-picker-ready");
+      cue = null;
+    };
+    const cancel = () => {
+      clearReady();
       if (picker.isOpen()) send("pickerCancel");
     };
     const onKeyDown = (event: KeyboardEvent) => {
@@ -133,18 +158,22 @@ export function ThreadPicker(props: {
           !event.repeat &&
           !event.defaultPrevented &&
           !event.isComposing &&
+          !event.shiftKey &&
           !event.altKey &&
           !event.metaKey &&
           enabled() &&
           !picker.isOpen()
-        )
+        ) {
+          clearReady();
           readyAt = event.timeStamp + CTRL_HOLD_MS;
+          timer = win.setTimeout(showCue, Math.max(0, readyAt - win.performance.now()));
+        }
         return;
       }
       if (!picker.isOpen()) {
         if (readyAt === null) return;
         const enter = event.key === "ArrowLeft" && event.timeStamp >= readyAt;
-        readyAt = null;
+        clearReady();
         if (
           !enter ||
           !event.ctrlKey ||
@@ -154,14 +183,7 @@ export function ThreadPicker(props: {
           event.repeat ||
           event.defaultPrevented ||
           event.isComposing ||
-          !enabled() ||
-          isInsideKeybindingCapture(event.target) ||
-          isCommandPaletteOpen() ||
-          isRecentThreadSwitcherOpen() ||
-          isModelPickerOpen(doc) ||
-          isTerminalFocused(doc) ||
-          isPreviewFocused(doc) ||
-          doc.activeElement?.closest('[role="dialog"],[role="alertdialog"],[role="menu"]')
+          !available()
         )
           return;
         send("pickerEnter");
@@ -184,6 +206,7 @@ export function ThreadPicker(props: {
         if (event.key === "ArrowRight") {
           send("pickerCancel");
           readyAt = event.timeStamp;
+          showCue();
         }
         return;
       }
@@ -203,7 +226,7 @@ export function ThreadPicker(props: {
     };
     const onKeyUp = (event: KeyboardEvent) => {
       if (event.key !== "Control" || event.ctrlKey) return;
-      readyAt = null;
+      clearReady();
       if (picker.isOpen()) send("pickerRelease");
     };
     win.addEventListener("keydown", onKeyDown, true);
@@ -211,6 +234,7 @@ export function ThreadPicker(props: {
     win.addEventListener("pointerdown", cancel, true);
     win.addEventListener("blur", cancel);
     return () => {
+      clearReady();
       picker.cancel();
       win.removeEventListener("keydown", onKeyDown, true);
       win.removeEventListener("keyup", onKeyUp, true);

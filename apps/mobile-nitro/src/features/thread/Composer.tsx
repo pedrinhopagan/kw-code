@@ -1,3 +1,6 @@
+// #region kw:ctrl-thread-picker
+import { threadPickerReadyAtom } from "@t3tools/client-runtime/state/thread-list";
+// #endregion kw:ctrl-thread-picker
 import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -362,6 +365,9 @@ function SendButton(props: {
 
 /** apps/mobile's surface: untinted glass on iOS; elevated card surface + border on Android. */
 function ComposerSurface(props: { readonly radius: number; readonly children: React.ReactNode }) {
+  // #region kw:ctrl-thread-picker
+  const ready = useAtomValue(threadPickerReadyAtom);
+  // #endregion kw:ctrl-thread-picker
   const theme = useTheme();
   return (
     <View
@@ -390,6 +396,15 @@ function ComposerSurface(props: { readonly radius: number; readonly children: Re
           />
         )}
         {props.children}
+        {/* #region kw:ctrl-thread-picker */}
+        {ready && (
+          <View
+            isUserInteractionEnabled={false}
+            layout={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderWidth: 1 }}
+            style={{ borderColor: theme.primary, cornerRadius: props.radius, opacity: 0.65 }}
+          />
+        )}
+        {/* #endregion kw:ctrl-thread-picker */}
       </View>
     </View>
   );

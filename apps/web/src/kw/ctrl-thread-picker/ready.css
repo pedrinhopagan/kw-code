@@ -1,0 +1,27 @@
+[data-slot="sidebar-inset"][data-thread-picker-ready]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+[data-slot="composer-host"][data-thread-picker-ready],
+[data-slot="sidebar-inset"][data-thread-picker-ready]::after {
+  outline: 1px solid color-mix(in srgb, var(--primary) 65%, transparent);
+  outline-offset: -1px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="composer-host"][data-thread-picker-ready],
+  [data-slot="sidebar-inset"][data-thread-picker-ready]::after {
+    animation: thread-picker-ready 100ms ease-out;
+  }
+}
+
+@keyframes thread-picker-ready {
+  from {
+    outline-color: transparent;
+  }
+}
