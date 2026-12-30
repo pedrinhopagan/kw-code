@@ -71,6 +71,10 @@ import {
   useState,
 } from "react";
 
+// #region kw:thread-preview
+import { createPortal } from "react-dom";
+import { XIcon } from "lucide-react";
+// #endregion kw:thread-preview
 import { isElectron } from "~/env";
 import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import { linkedThreadTitle } from "~/linkedThreadSurface";
@@ -137,6 +141,7 @@ export interface RightPanelTabsProps {
   // #region kw:thread-preview
   chatTab?: ReactNode;
   tabsOnly?: boolean;
+  tabHost?: HTMLDivElement | null | undefined;
   // #endregion kw:thread-preview
   ref?: Ref<RightPanelTabsHandle>;
   mode: PreviewPanelMode;
@@ -771,7 +776,10 @@ function SurfaceIcon({
           pathValue={surface.relativePath}
           kind="file"
           theme={theme}
-          className="size-3"
+          // #region kw:thread-preview
+          className="size-4"
+
+          // #endregion kw:thread-preview
         />
       );
     case "terminal":
@@ -1080,6 +1088,9 @@ function RightPanelTab(
     subagentsStatus?: "approval" | "user_input" | "running" | null | undefined;
     renaming: boolean;
     canRename: boolean;
+    // #region kw:thread-preview
+    threadTab: boolean;
+    // #endregion kw:thread-preview
     ownsDesktopTitleBar: boolean;
   },
 ) {
@@ -1136,25 +1147,34 @@ function RightPanelTab(
           ? "needs input"
           : "running";
   const tabActivityState = sideChatState ?? subagentsTabState;
+  // #region kw:thread-preview
+  const icon = (
+    <>
+      <SurfaceIcon
+        surface={surface}
+        previewUrl={props.previewUrl}
+        previewCapturedUrl={props.previewCapturedUrl}
+        theme={props.theme}
+        environmentId={props.environmentId}
+        pullRequestStatusSeed={props.pullRequestStatusSeed}
+        subagentsStatus={props.subagentsStatus}
+      />
+      {props.pending ? (
+        <span
+          className="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full bg-current"
+          aria-hidden
+        />
+      ) : null}
+    </>
+  );
   const content = (
     <>
-      <PanelTabCloseButton label={gt`Close ${{ title }}`} onClick={() => onClose(surface)}>
-        <SurfaceIcon
-          surface={surface}
-          previewUrl={props.previewUrl}
-          previewCapturedUrl={props.previewCapturedUrl}
-          theme={props.theme}
-          environmentId={props.environmentId}
-          pullRequestStatusSeed={props.pullRequestStatusSeed}
-          subagentsStatus={props.subagentsStatus}
-        />
-        {props.pending ? (
-          <span
-            className="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full bg-current"
-            aria-hidden
-          />
-        ) : null}
-      </PanelTabCloseButton>
+      {props.threadTab ? null : (
+        <PanelTabCloseButton label={gt`Close ${{ title }}`} onClick={() => onClose(surface)}>
+          {icon}
+        </PanelTabCloseButton>
+      )}
+      {/* #endregion kw:thread-preview */}
       {audio === "none" || !audioRuntimeTabId ? null : (
         <SharedTooltipTrigger
           render={
@@ -1217,7 +1237,14 @@ function RightPanelTab(
                   onStartRename(surface.id);
                 }
               }}
-              className="cursor-pointer flex min-w-0 items-center before:absolute before:inset-0 before:-z-10 before:rounded-md"
+              // #region kw:thread-preview
+              className={cn(
+                "cursor-pointer flex min-w-0 items-center before:absolute before:inset-0 before:-z-10 before:rounded-md",
+                props.threadTab &&
+                  "order-first h-full flex-1 gap-2 rounded-lg pl-3 focus-visible:outline-2 focus-visible:outline-ring",
+              )}
+              // #endregion kw:thread-preview
+
               aria-pressed={props.active || props.selected}
               aria-label={
                 tabActivityState === null
@@ -1230,6 +1257,16 @@ function RightPanelTab(
               onFocus={props.active ? undefined : () => preloadRightPanelSurface(surface.kind)}
               onClick={(event) => onActivate(surface, event.shiftKey)}
             >
+              {/* #region kw:thread-preview */}
+              {props.threadTab ? (
+                <span
+                  aria-hidden
+                  className="relative flex size-4 shrink-0 items-center justify-center"
+                >
+                  {icon}
+                </span>
+              ) : null}
+              {/* #endregion kw:thread-preview */}
               <span
                 className={cn("truncate", isPreviewFileSurface(surface) && "italic")}
                 dir={
@@ -1257,6 +1294,19 @@ function RightPanelTab(
           }
         />
       )}
+      {/* #region kw:thread-preview */}
+      {props.threadTab ? (
+        <button
+          type="button"
+          className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground opacity-0 hover:bg-foreground/10 hover:text-foreground group-hover/tab:opacity-100 group-focus-within/tab:opacity-100 pointer-coarse:opacity-100"
+          aria-label={gt`Close ${{ title }}`}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={() => onClose(surface)}
+        >
+          <XIcon aria-hidden className="size-3.5" />
+        </button>
+      ) : null}
+      {/* #endregion kw:thread-preview */}
     </>
   );
   return (
@@ -1274,7 +1324,13 @@ function RightPanelTab(
       ref={setNodeRef}
       style={{ transform: translation, transition }}
       className={cn(
-        "cursor-pointer group/tab relative isolate flex h-6 max-w-36 shrink-0 items-center gap-0.5 rounded-md pr-2 pl-1.5 text-xs",
+        // #region kw:thread-preview
+        "cursor-pointer group/tab relative isolate flex shrink-0 items-center gap-0.5",
+        props.threadTab
+          ? "h-9 w-44 rounded-lg pr-1.5 text-sm font-medium [-webkit-app-region:no-drag] md:max-lg:w-40"
+          : "h-6 max-w-36 rounded-md pr-2 pl-1.5 text-xs",
+        // #endregion kw:thread-preview
+
         props.ownsDesktopTitleBar && "[-webkit-app-region:no-drag]",
         props.active
           ? "bg-accent text-foreground"
@@ -1299,7 +1355,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const messages = useMessages();
   const focusedSurface = props.surfaces.find((surface) => surface.id === props.activeSurfaceId);
   // #region kw:thread-preview
-  const ownsDesktopTitleBar = isElectron && props.mode === "inline" && !props.tabsOnly;
+  const sharedHeader = props.tabHost !== undefined;
+  const ownsDesktopTitleBar = isElectron && props.mode === "inline" && !sharedHeader;
+  const showAddButton = props.open !== false || sharedHeader;
   // #endregion kw:thread-preview
   const browserProfiles = useBrowserDefaults().profiles;
   const { resolvedTheme } = useTheme();
@@ -1460,7 +1518,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   ] as const;
   const canAddSurface = addSurfaceActions.some((action) => action.available);
 
-  if ((props.open === false || !canAddSurface) && addSurfaceMenuOpen) setAddSurfaceMenuOpen(false);
+  // #region kw:thread-preview
+  if ((!showAddButton || !canAddSurface) && addSurfaceMenuOpen) setAddSurfaceMenuOpen(false);
+  // #endregion kw:thread-preview
 
   // The panel is open whenever this button shows, so the label resolves the binding as open.
   const addSurfaceShortcutLabel = shortcutLabelForCommand(props.keybindings, "rightPanel.new", {
@@ -1725,15 +1785,20 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         className={cn(
           "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 pl-2",
           // #region kw:thread-preview
-          props.tabsOnly
-            ? "min-w-0 max-w-full pl-0"
+          sharedHeader
+            ? "w-full min-w-0 pl-0"
             : props.mode === "inline" && !props.layoutControls
               ? "pr-28"
               : "pr-3",
           // #endregion kw:thread-preview
           ownsDesktopTitleBar && "drag-region",
           ownsDesktopTitleBar && "wco:pr-(--workspace-native-controls-inset)",
-          props.mode === "inline" && props.maximized && COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+          // #region kw:thread-preview
+          !sharedHeader &&
+            props.mode === "inline" &&
+            props.maximized &&
+            COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+          // #endregion kw:thread-preview
         )}
         data-right-panel-tabbar
       >
@@ -1747,7 +1812,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             scrollFade
             className="min-w-0 flex-1"
             data-drag-region-clipped-no-drag={
-              ownsDesktopTitleBar && tabScrollState.hasOverflow ? "" : undefined
+              // #region kw:thread-preview
+              (ownsDesktopTitleBar || sharedHeader) && tabScrollState.hasOverflow ? "" : undefined
+              // #endregion kw:thread-preview
             }
             data-right-panel-tab-list
             onKeyDown={(event) => {
@@ -1777,7 +1844,12 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                       key={surface.id}
                       surface={surface}
                       dragDisabled={!props.onMoveSurfaces || renamingDevice === surface.id}
-                      active={surface.id === props.activeSurfaceId}
+                      // #region kw:thread-preview
+                      active={
+                        (!sharedHeader || props.open !== false) &&
+                        surface.id === props.activeSurfaceId
+                      }
+                      // #endregion kw:thread-preview
                       selected={selectedIds.includes(surface.id)}
                       tabListRef={tabListRef}
                       pending={props.pendingSurfaceIds.has(surface.id)}
@@ -1801,6 +1873,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                       subagentsStatus={props.subagentsStatus}
                       renaming={renamingDevice === surface.id}
                       canRename={props.onRenameDevice !== undefined}
+                      // #region kw:thread-preview
+                      threadTab={sharedHeader || Boolean(props.chatTab)}
+                      // #endregion kw:thread-preview
                       ownsDesktopTitleBar={ownsDesktopTitleBar}
                       onActivate={onActivateTab}
                       onKeepFile={onKeepFileTab}
@@ -1813,8 +1888,10 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                   );
                 })}
               </SortableTabList>
-              {props.open !== false && canAddSurface ? (
+              {/* #region kw:thread-preview */}
+              {showAddButton && canAddSurface ? (
                 <Menu open={addSurfaceMenuOpen} onOpenChange={setAddSurfaceMenuOpen}>
+                  {/* #endregion kw:thread-preview */}
                   <SharedTooltipTrigger
                     render={
                       <MenuTrigger
@@ -1969,8 +2046,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       // #region kw:thread-preview
     );
   };
-  if (props.tabsOnly) return renderTabBar();
-  return (
+  const bar = renderTabBar();
+  const panel = props.tabsOnly ? null : (
     <PreviewPanelShell
       workspaceArea
       workspaceFocusKey={`panel:${props.environmentId}:${props.activeSurfaceId ?? "empty"}`}
@@ -2005,7 +2082,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         )
       }
     >
-      {renderTabBar()}
+      {sharedHeader ? null : bar}
       {/* #endregion kw:thread-preview */}
       {/* Positioned for the document panels kept behind the selected tab. */}
       <div className="relative flex min-h-0 flex-1 flex-col" data-right-panel-surface-content>
@@ -2040,6 +2117,14 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       </div>
     </PreviewPanelShell>
   );
+  // #region kw:thread-preview
+  return (
+    <>
+      {props.tabHost ? createPortal(bar, props.tabHost) : null}
+      {panel}
+    </>
+  );
+  // #endregion kw:thread-preview
 }
 
 function DeviceTabTooltip(props: {

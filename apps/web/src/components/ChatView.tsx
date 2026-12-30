@@ -184,7 +184,10 @@ import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2T
 import { resolveTerminalSessionLabel } from "@t3tools/shared/terminalLabelsCopy";
 import { useAtomValue } from "@effect/atom-react";
 import {
-  type CSSProperties,
+  // #region kw:thread-preview
+
+  // #endregion kw:thread-preview
+
   type MouseEvent as ReactMouseEvent,
   type SetStateAction,
   use,
@@ -410,7 +413,10 @@ import {
   PanelLayoutControls,
   type PanelLayoutControlsProps,
   RightPanelMaximizeControl,
-  ThreadPanelHeaderControl,
+  // #region kw:thread-preview
+
+  // #endregion kw:thread-preview
+
   WorkspaceTitlebarControls,
 } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
@@ -994,6 +1000,9 @@ export default function ChatView(props: ChatViewProps) {
   const isMobileViewport = useMediaQuery("max-sm");
   // Focusing the composer without a tap raises the on-screen keyboard on touch devices.
   const isCoarsePointer = useMediaQuery({ pointer: "coarse" });
+  // #region kw:thread-preview
+  const [tabHost, setTabHost] = useState<HTMLDivElement | null>(null);
+  // #endregion kw:thread-preview
   const [workspaceLayoutElement, setWorkspaceLayoutElement] = useState<HTMLDivElement | null>(null);
   const threadPanelPopoverAnchorRef = useRef<HTMLElement | null>(null);
   const [terminalUiLaunchContext, setTerminalUiLaunchContext] =
@@ -1359,10 +1368,12 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadKey,
     panelAnimationDurationMs,
   );
-  const rightPanelPresent = rightPanelPresence.present;
+  // #region kw:thread-preview
+  const rightPanelPresent =
+    rightPanelPresence.present && (rightPanelOpen || !rightPanelPresence.value?.maximized);
   const rightPanelControlsInPanel =
     shouldUsePlanSidebarSheet && rightPanelPresent && rightPanelOpen;
-  const rightPanelControlsAtRoot = rightPanelPresent && !shouldUsePlanSidebarSheet;
+  // #endregion kw:thread-preview
   // What the panel draws, which outlives `rightPanelState` while the panel animates closed.
   const renderedRightPanelState =
     rightPanelPresence.value !== null && poppedOut
@@ -1381,7 +1392,10 @@ export default function ChatView(props: ChatViewProps) {
   // An embedded side chat has no panel; a stale maximized flag would hide its own column.
   const rightPanelMaximized =
     !embedded && canMaximizeRightPanel && rightPanelState.maximized === true;
-  const inlineRightPanelOwnsTitleBar = rightPanelOpen && !shouldUsePlanSidebarSheet;
+  // #region kw:thread-preview
+
+  // #endregion kw:thread-preview
+
   const [threadPanelPopoverHandle] = useState(PopoverCreateHandle);
   const [chatCanvasStore] = useState(createChatCanvasStore);
 
@@ -4181,13 +4195,8 @@ export default function ChatView(props: ChatViewProps) {
     keybindings,
     "rightPanel.toggleMaximized",
   );
-  const panelToggleControls = (
-    <PanelLayoutControls
-      {...panelToggleControlProps}
-      showThreadPanelControl={!inlineRightPanelOwnsTitleBar}
-    />
-  );
-  const threadPanelHeaderControl = <ThreadPanelHeaderControl {...panelToggleControlProps} />;
+  // #region kw:thread-preview
+  const panelToggleControls = <PanelLayoutControls {...panelToggleControlProps} />;
   const panelLayoutControls = (
     <WorkspaceTitlebarControls
       showMaximizeControl={!shouldUsePlanSidebarSheet}
@@ -4200,6 +4209,7 @@ export default function ChatView(props: ChatViewProps) {
       {panelToggleControls}
     </WorkspaceTitlebarControls>
   );
+  // #endregion kw:thread-preview
   const workspaceFileDropHandlers = makeWorkspaceFileDropHandlers({
     setDragActive: setIsWorkspaceFileDragActive,
     addFiles: addDroppedFilesToComposer,
@@ -4218,19 +4228,17 @@ export default function ChatView(props: ChatViewProps) {
 
   // #region kw:thread-preview
   const tabsOnly = !rightPanelPresent && rightPanelState.surfaces.length > 0;
-  const tabsBelowHeader = tabsOnly && prefersPlanSidebarSheet;
+  const inSheet = rightPanelPresent && shouldUsePlanSidebarSheet;
+  const chatTab = <ChatTab active={!rightPanelOpen} onShow={closePreviewPanelStable} />;
   const panel =
     (rightPanelPresent || tabsOnly) && activeThreadRef && !embedded ? (
       <ChatRightPanel
         ref={rightPanelTabsRef}
         threadRef={activeThreadRef}
-        sheet={!tabsOnly && shouldUsePlanSidebarSheet}
+        sheet={inSheet}
         tabsOnly={tabsOnly}
-        chatTab={
-          tabsOnly || renderedRightPanelSurfaces.length > 0 ? (
-            <ChatTab active={tabsOnly} onShow={closePreviewPanelStable} />
-          ) : null
-        }
+        tabHost={inSheet ? undefined : tabHost}
+        chatTab={inSheet ? chatTab : null}
         workspaceLayoutElement={workspaceLayoutElement}
         // `undefined` selects the hook's single app-wide key.
         widthStorageKey={
@@ -4243,7 +4251,7 @@ export default function ChatView(props: ChatViewProps) {
         getShortcutContext={getShortcutContextStable}
         maximized={rightPanelMaximized}
         layoutControls={
-          rightPanelOpen ? (
+          rightPanelControlsInPanel ? (
             <div className="mr-px flex items-center gap-1">
               <RightPanelMaximizeControl
                 maximized={rightPanelMaximized}
@@ -4257,7 +4265,7 @@ export default function ChatView(props: ChatViewProps) {
         surfaces={tabsOnly ? rightPanelState.surfaces : renderedRightPanelSurfaces}
         selectionScope={activeThreadKey}
         environmentId={activeThreadRef.environmentId}
-        activeSurfaceId={renderedRightPanelSurface?.id ?? null}
+        activeSurfaceId={tabsOnly ? null : (renderedRightPanelSurface?.id ?? null)}
         pendingSurfaceIds={pendingFileSurfaceIds}
         terminalLabelsById={activeTerminalLabelsById}
         onActivate={activateRightPanelSurfaceStable}
@@ -4309,94 +4317,79 @@ export default function ChatView(props: ChatViewProps) {
     ) : null;
   // #endregion kw:thread-preview
 
+  // #region kw:thread-preview
   const content = (
     <div
       ref={setWorkspaceLayoutElement}
-      className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
+      className={cn(
+        "relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background",
+        !embedded &&
+          "pt-(--thread-header-height) [--thread-header-height:var(--workspace-topbar-height)] max-md:[--thread-header-height:calc(var(--workspace-topbar-height)+--spacing(11))]",
+      )}
     >
       {embedded ? null : (
         <DeviceSetupDialogHost threadKey={activeThreadKey} threadRef={activeThreadRef} />
       )}
-      {rightPanelControlsAtRoot && !embedded ? panelLayoutControls : null}
+      {embedded ? null : (
+        <header
+          ref={threadPanelPopoverAnchorRef}
+          data-chat-header
+          onMouseUp={preventMiddleClickPasteOutsideEditable}
+          className={cn(
+            "absolute inset-x-0 top-0 flex h-(--workspace-topbar-height) min-w-0 items-center gap-1 bg-background pl-(--workspace-gutter-start) pr-(--workspace-gutter-end)",
+            isElectron && "drag-region",
+            isElectron &&
+              reserveTitleBarControlInset &&
+              "wco:pr-(--workspace-native-controls-inset)",
+            COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+          )}
+        >
+          {!rightPanelControlsInPanel ? panelLayoutControls : null}
+          <ChatHeader
+            activeThreadEnvironmentId={activeThread.environmentId}
+            activeThreadId={activeThread.id}
+            isServerThread={isServerThread}
+            activeThreadTitle={activeThread.title}
+            activeThreadLinkOrigin={
+              activeThreadShell?.linkOrigin == null
+                ? null
+                : (originEnvironmentLabel ?? activeThreadShell.linkOrigin.label)
+            }
+            activeProject={activeProject ?? null}
+            originTitle={originLink?.title ?? null}
+            originDescription={originLink?.description ?? null}
+            onOpenOrigin={openOriginStable}
+            originThreadEnvironmentId={originRef?.environmentId}
+            originThreadId={originRef?.threadId}
+            rightPanelOpen={rightPanelOpen}
+            // A pop-out is pinned to its thread, so its project is a label there.
+            {...(poppedOut ? {} : { onNewThreadInProject: handleNewThreadInActiveProjectStable })}
+            {...(activeDraftLogicalProjectKey
+              ? { onOpenProjectSettings: handleOpenDraftProjectSettingsStable }
+              : {})}
+            {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
+          />
+
+          <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border max-md:hidden lg:mx-2" />
+          <div className="mr-32 flex min-w-0 flex-1 items-center gap-1 max-md:absolute max-md:inset-x-(--workspace-gutter-start) max-md:top-full max-md:mr-0 max-md:h-11 max-md:pb-2 max-md:[--workspace-topbar-height:--spacing(9)]">
+            {chatTab}
+            <div ref={setTabHost} className="flex min-w-0 flex-1 items-center" />
+          </div>
+        </header>
+      )}
       <div
         className={cn(
           "flex min-h-0 min-w-0 flex-col overflow-x-hidden",
-          rightPanelMaximized ? "w-0 flex-none" : "flex-1",
+          rightPanelMaximized
+            ? "invisible absolute inset-x-0 top-(--thread-header-height) bottom-0"
+            : "flex-1",
         )}
         data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
         data-chat-column
-        style={
-          {
-            "--chat-header-height": embedded ? "0px" : "var(--workspace-topbar-height)",
-          } as CSSProperties
-        }
         inert={rightPanelMaximized}
         onMouseUp={preventMiddleClickPasteOutsideEditable}
       >
-        {embedded ? null : (
-          <header
-            ref={threadPanelPopoverAnchorRef}
-            data-chat-header
-            className={cn(
-              "relative bg-background [[data-panel-animations=true]_&]:motion-safe:transition-[padding-left] [[data-panel-animations=true]_&]:motion-safe:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:motion-safe:ease-out",
-              isElectron
-                ? cn(
-                    "drag-region flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center px-3 sm:px-5",
-                    reserveTitleBarControlInset &&
-                      !inlineRightPanelOwnsTitleBar &&
-                      "wco:pr-(--workspace-native-controls-inset)",
-                  )
-                : "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center pl-(--workspace-gutter-start) pr-(--workspace-gutter-end)",
-              COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
-            )}
-          >
-            {isElectron && rightPanelControlsAtRoot ? (
-              <span
-                aria-hidden
-                className="pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] h-[var(--workspace-topbar-height)] w-28 [-webkit-app-region:no-drag]"
-              />
-            ) : null}
-            {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
-            {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
-            {/* #region kw:thread-preview */}
-            {tabsOnly && !tabsBelowHeader ? (
-              <div className="mr-3 flex min-w-0 max-w-[55%] items-center [-webkit-app-region:no-drag]">
-                {panel}
-              </div>
-            ) : null}
-            {/* #endregion kw:thread-preview */}
-            <ChatHeader
-              activeThreadEnvironmentId={activeThread.environmentId}
-              activeThreadId={activeThread.id}
-              isServerThread={isServerThread}
-              activeThreadTitle={activeThread.title}
-              activeThreadLinkOrigin={
-                activeThreadShell?.linkOrigin == null
-                  ? null
-                  : (originEnvironmentLabel ?? activeThreadShell.linkOrigin.label)
-              }
-              activeProject={activeProject ?? null}
-              originTitle={originLink?.title ?? null}
-              originDescription={originLink?.description ?? null}
-              onOpenOrigin={openOriginStable}
-              originThreadEnvironmentId={originRef?.environmentId}
-              originThreadId={originRef?.threadId}
-              rightPanelOpen={inlineRightPanelOwnsTitleBar}
-              // A pop-out is pinned to its thread, so its project is a label there.
-              {...(poppedOut ? {} : { onNewThreadInProject: handleNewThreadInActiveProjectStable })}
-              {...(activeDraftLogicalProjectKey
-                ? { onOpenProjectSettings: handleOpenDraftProjectSettingsStable }
-                : {})}
-              {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
-            />
-          </header>
-        )}
-        {/* #region kw:thread-preview */}
-        {tabsBelowHeader ? (
-          <div className="flex shrink-0 px-3 [--workspace-topbar-height:2.25rem]">{panel}</div>
-        ) : null}
         {/* #endregion kw:thread-preview */}
-
         <div className="relative flex min-h-0 min-w-0 flex-1">
           <ThreadFindCanvas
             findOptions={{
@@ -5100,7 +5093,7 @@ export default function ChatView(props: ChatViewProps) {
       </div>
 
       {/* #region kw:thread-preview */}
-      {tabsOnly ? null : panel}
+      {panel}
       {/* #endregion kw:thread-preview */}
 
       <RevertConfirmHost

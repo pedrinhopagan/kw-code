@@ -243,7 +243,12 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   const togglePreviewPanelStable = useStableCallback(togglePreviewPanel);
   const activateRightPanelSurface = (surface: RightPanelSurface) => {
     if (!activeThreadRef) return;
-    useRightPanelStore.getState().activateSurface(activeThreadRef, surface.id);
+    // #region kw:thread-preview
+    const panels = useRightPanelStore.getState();
+    if (!rightPanelOpen) panels.setMaximized(activeThreadRef, true);
+    panels.activateSurface(activeThreadRef, surface.id);
+    // #endregion kw:thread-preview
+
     dockFloatingPreviewInPanel(activeThreadRef);
     if (surface.kind === "preview" && surface.resourceId) {
       setActivePreviewTab(activeThreadRef, surface.resourceId);

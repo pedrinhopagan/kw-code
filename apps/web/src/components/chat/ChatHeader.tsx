@@ -15,10 +15,16 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { scratchProjectDefaultLabel } from "@t3tools/client-runtime/state/scratch-project-title";
-import { ChevronDownIcon } from "lucide-react";
+// #region kw:thread-preview
+import { ChevronRightIcon, MessagesSquareIcon, GitForkIcon, LinkIcon } from "lucide-react";
+// #endregion kw:thread-preview
+
 import {
   memo,
-  useEffect,
+  // #region kw:thread-preview
+
+  // #endregion kw:thread-preview
+
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -26,8 +32,11 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
-import { Badge } from "../ui/badge";
-import { MiddleTruncate } from "../ui/middle-truncate";
+
+// #region kw:thread-preview
+
+// #endregion kw:thread-preview
+
 import { toastManager } from "../ui/toast";
 import { useThreadActionMenu } from "~/hooks/useThreadActionMenu";
 import { readLocalApi } from "~/localApi";
@@ -45,10 +54,13 @@ import {
   WorkspaceBreadcrumb,
   WorkspaceBreadcrumbItem,
   WorkspaceBreadcrumbSeparator,
-  WorkspaceBreadcrumbText,
+  // #region kw:thread-preview
+
+  // #endregion kw:thread-preview
 } from "../WorkspaceBreadcrumb";
-import { observeResize } from "~/lib/observeResize";
-import { cn } from "~/lib/utils";
+// #region kw:thread-preview
+
+// #endregion kw:thread-preview
 import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
@@ -98,7 +110,10 @@ export const ChatHeader = memo(function ChatHeader({
   onOpenOrigin,
   originThreadEnvironmentId,
   originThreadId,
-  rightPanelOpen,
+  // #region kw:thread-preview
+
+  // #endregion kw:thread-preview
+
   onNewThreadInProject,
   onOpenProjectSettings,
   onFindInThread,
@@ -113,9 +128,9 @@ export const ChatHeader = memo(function ChatHeader({
       resolveProjectDisplayTitle(activeProject, projects, projectGroupingSettings))
     : undefined;
   const activeProjectCwd = activeProject?.workspaceRoot ?? null;
-  const interfaceFont = useClientSettings((settings) => settings.fontFamilySans);
-  const breadcrumbContainerRef = useRef<HTMLDivElement>(null);
-  const [collapseParentTitle, setCollapseParentTitle] = useState(false);
+  // #region kw:thread-preview
+
+  // #endregion kw:thread-preview
   const activeThreadRef = scopeThreadRef(activeThreadEnvironmentId, activeThreadId);
   const canOperateThread = useEnvironmentScope(
     activeThreadEnvironmentId,
@@ -152,47 +167,9 @@ export const ChatHeader = memo(function ChatHeader({
     renaming.environmentId === activeThreadEnvironmentId
       ? renaming.title
       : null;
-  const isRenamingTitle = renamingTitle !== null;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the breadcrumb list DOM via ResizeObserver, a frame and font loads to collapse the parent title
-  useEffect(() => {
-    const list = breadcrumbContainerRef.current?.querySelector("ol");
-    if (!list || originTitle === null) return;
-    const measure = () => {
-      const gap = Number.parseFloat(getComputedStyle(list).columnGap) || 0;
-      const width = Array.from(list.children).reduce(
-        (total, item) => {
-          const label = item.querySelector('[data-slot="workspace-breadcrumb-text"]');
-          const ellipsis = item.querySelector("[data-parent-breadcrumb-ellipsis]");
-          return (
-            total +
-            (item.firstElementChild?.getBoundingClientRect().width ?? 0) +
-            (label && getComputedStyle(label).maxWidth === "none"
-              ? label.scrollWidth - label.clientWidth
-              : 0) -
-            (ellipsis?.getBoundingClientRect().width ?? 0)
-          );
-        },
-        gap * (list.children.length - 1),
-      );
-      setCollapseParentTitle(width > list.clientWidth);
-    };
-    measure();
-    const frame = requestAnimationFrame(measure);
-    document.fonts.addEventListener("loadingdone", measure);
-    const stopObserving = observeResize(list, measure);
-    return () => {
-      cancelAnimationFrame(frame);
-      document.fonts.removeEventListener("loadingdone", measure);
-      stopObserving();
-    };
-  }, [
-    // Title, font and rename changes resize the breadcrumb text without resizing the list, so it re-measures.
-    activeProjectName,
-    activeThreadTitle,
-    originTitle,
-    interfaceFont,
-    isRenamingTitle,
-  ]);
+  // #region kw:thread-preview
+
+  // #endregion kw:thread-preview
   const renameCommittedRef = useRef(false);
   const titleButtonRef = useRef<HTMLButtonElement>(null);
   const startRename = () => {
@@ -266,7 +243,10 @@ export const ChatHeader = memo(function ChatHeader({
   // A native menu takes the second click, so only the in-page menu lets a double-click reach here.
   const handleTitleDoubleClick = (event: ReactMouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    if ((event.target as HTMLElement).closest("[data-thread-title-chevron]") !== null) return;
+    // #region kw:thread-preview
+
+    // #endregion kw:thread-preview
+
     closeMenu();
     startRename();
   };
@@ -303,34 +283,27 @@ export const ChatHeader = memo(function ChatHeader({
       closeRename();
     }
   };
+  // #region kw:thread-preview
+  const iconClass =
+    "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
   const projectLabel = activeProject ? (
-    <>
-      <ProjectFavicon
-        project={activeProject}
-        fallbackProjects={iconFallbacks}
-        className="size-3.5"
-      />
-      <MiddleTruncate
-        data-slot="workspace-breadcrumb-text"
-        value={activeProjectName ?? ""}
-        showTitle={false}
-        variant="cap-aligned"
-      />
-    </>
+    <ProjectFavicon project={activeProject} fallbackProjects={iconFallbacks} className="size-4" />
   ) : null;
+  const separator = (
+    <WorkspaceBreadcrumbSeparator className="text-muted-foreground/50">
+      <ChevronRightIcon className="size-3" />
+    </WorkspaceBreadcrumbSeparator>
+  );
   return (
     <div
-      ref={breadcrumbContainerRef}
-      className={cn(
-        "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
-        rightPanelOpen ? "pr-10" : "pr-24",
-      )}
+      className="flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]"
       onContextMenu={handleHeaderContextMenu}
     >
       <WorkspaceBreadcrumb
         ariaLabel={gt`Thread breadcrumb`}
-        className="flex-1 overflow-clip [overflow-clip-margin:2px]"
+        className="[&>ol]:gap-0 md:max-lg:[&_li[aria-hidden]]:hidden"
       >
+        {/* #endregion kw:thread-preview */}
         {activeProject ? (
           <>
             <WorkspaceBreadcrumbItem className="shrink">
@@ -350,7 +323,10 @@ export const ChatHeader = memo(function ChatHeader({
                       type="button"
                       aria-label={gt`New thread in ${{ project: activeProjectName }}`}
                       onClick={onNewThreadInProject}
-                      className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                      // #region kw:thread-preview
+                      className={iconClass}
+                      // #endregion kw:thread-preview
+
                       data-abandons-rename
                     />
                   }
@@ -366,9 +342,9 @@ export const ChatHeader = memo(function ChatHeader({
                 </SharedTooltipTrigger>
               )}
             </WorkspaceBreadcrumbItem>
-            <WorkspaceBreadcrumbSeparator>
-              <WorkspaceBreadcrumbText>/</WorkspaceBreadcrumbText>
-            </WorkspaceBreadcrumbSeparator>
+            {/* #region kw:thread-preview */}
+            {separator}
+            {/* #endregion kw:thread-preview */}
           </>
         ) : null}
         {originTitle !== null ? (
@@ -381,38 +357,37 @@ export const ChatHeader = memo(function ChatHeader({
                     aria-label={originDescription ?? originTitle}
                     onClick={onOpenOrigin}
                     onContextMenu={handleOriginContextMenu}
-                    className="inline-flex min-w-0 max-w-full cursor-pointer items-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    // #region kw:thread-preview
+                    className={iconClass}
+                    // #endregion kw:thread-preview
+
                     data-abandons-rename
                   />
                 }
                 label={originDescription ?? originTitle}
               >
-                <WorkspaceBreadcrumbText
-                  aria-hidden
-                  dir={textDirection(originTitle)}
-                  className={collapseParentTitle ? "w-0" : undefined}
-                >
-                  {originTitle}
-                </WorkspaceBreadcrumbText>
-                {collapseParentTitle ? (
-                  <span aria-hidden data-parent-breadcrumb-ellipsis>
-                    ...
-                  </span>
-                ) : null}
+                {/* #region kw:thread-preview */}
+                <GitForkIcon aria-hidden className="size-4" />
+                {/* #endregion kw:thread-preview */}
               </SharedTooltipTrigger>
             </WorkspaceBreadcrumbItem>
-            <WorkspaceBreadcrumbSeparator>
-              <WorkspaceBreadcrumbText>/</WorkspaceBreadcrumbText>
-            </WorkspaceBreadcrumbSeparator>
+            {/* #region kw:thread-preview */}
+            {separator}
+            {/* #endregion kw:thread-preview */}
           </>
         ) : null}
-        <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
+        {/* #region kw:thread-preview */}
+        <WorkspaceBreadcrumbItem current className="relative size-8">
+          {/* #endregion kw:thread-preview */}
           {renamingTitle !== null ? (
             <input
               autoFocus
               dir="auto"
               aria-label={gt`Thread title`}
-              className="min-w-0 flex-1 rounded-sm bg-transparent text-sm font-medium text-foreground outline-none ring-1 ring-inset ring-ring/50 focus:ring-ring"
+              // #region kw:thread-preview
+              className="absolute left-0 z-50 h-8 w-[min(22rem,45vw)] rounded-md bg-background px-2 text-sm font-medium text-foreground outline-none ring-1 ring-ring"
+              // #endregion kw:thread-preview
+
               defaultValue={renamingTitle}
               onBlur={(event) => {
                 if (renameCommittedRef.current) return;
@@ -439,19 +414,19 @@ export const ChatHeader = memo(function ChatHeader({
                   aria-haspopup="menu"
                   onClick={openMenuFromTitle}
                   onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
-                  className="group/thread-title inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  // #region kw:thread-preview
+                  className={iconClass}
+                  // #endregion kw:thread-preview
                 />
               }
               label={<div dir={textDirection(activeThreadTitle)}>{activeThreadTitle}</div>}
             >
-              <h2 className="min-w-0" dir={textDirection(activeThreadTitle)}>
-                <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
+              {/* #region kw:thread-preview */}
+              <MessagesSquareIcon aria-hidden className="size-4" />
+              <h2 className="sr-only" dir={textDirection(activeThreadTitle)}>
+                {activeThreadTitle}
               </h2>
-              <ChevronDownIcon
-                aria-hidden
-                data-thread-title-chevron
-                className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/thread-title:opacity-100 group-focus-visible/thread-title:opacity-100"
-              />
+              {/* #endregion kw:thread-preview */}
             </SharedTooltipTrigger>
           ) : (
             <SharedTooltipTrigger
@@ -464,12 +439,18 @@ export const ChatHeader = memo(function ChatHeader({
               }
               label={<div dir={textDirection(activeThreadTitle)}>{activeThreadTitle}</div>}
             >
-              <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
+              {/* #region kw:thread-preview */}
+              <MessagesSquareIcon aria-hidden className="mx-auto size-4 text-muted-foreground" />
+              {/* #endregion kw:thread-preview */}
             </SharedTooltipTrigger>
           )}
           {renamingTitle === null && activeThreadLinkOrigin ? (
             <SharedTooltipTrigger
-              render={<Badge variant="info" size="sm" />}
+              // #region kw:thread-preview
+              render={
+                <span className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-background text-info-foreground" />
+              }
+              // #endregion kw:thread-preview
               label={
                 <>
                   <T>
@@ -479,9 +460,14 @@ export const ChatHeader = memo(function ChatHeader({
                 </>
               }
             >
-              <T>
-                From <Var>{activeThreadLinkOrigin}</Var>
-              </T>
+              {/* #region kw:thread-preview */}
+              <LinkIcon className="size-3" aria-hidden />
+              <span className="sr-only">
+                <T>
+                  From <Var>{activeThreadLinkOrigin}</Var>
+                </T>
+              </span>
+              {/* #endregion kw:thread-preview */}
             </SharedTooltipTrigger>
           ) : null}
         </WorkspaceBreadcrumbItem>

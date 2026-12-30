@@ -536,7 +536,11 @@ it.each(["new", "existing"] as const)(
     using _uploads = acceptAttachmentUploads();
     const editor = page.getByTestId("composer-editor");
     await expect.element(editor).toBeVisible();
-    await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
+    // #region kw:thread-preview
+    await expect
+      .element(page.getByRole("button", { name: "New thread in render", exact: true }))
+      .toBeVisible();
+    // #endregion kw:thread-preview
 
     await userEvent.click(editor);
     const clipboardData = new DataTransfer();
