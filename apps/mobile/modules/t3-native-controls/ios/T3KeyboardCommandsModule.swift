@@ -101,7 +101,7 @@ public final class T3KeyboardCommandsView: ExpoView {
     }
     jumpModifierMonitor?.onPicker = { [weak self] command in
       guard let self, self.window != nil,
-        command != "pickerHold" || self.enabledCommands.contains(command) else { return false }
+        command == "pickerCancel" || command == "pickerRelease" || self.enabledCommands.contains(command) else { return false }
       self.emit(command)
       return true
     }
@@ -271,15 +271,19 @@ final class T3JumpModifierMonitor {
         continue
       }
       guard pickingThread, press.phase == .began else { continue }
+      let command: String
       switch code {
-      case .keyboardUpArrow: return onPicker?("pickerUp") == true
-      case .keyboardDownArrow: return onPicker?("pickerDown") == true
-      case .keyboardLeftArrow: return onPicker?("pickerLeft") == true
-      case .keyboardRightArrow: return onPicker?("pickerRight") == true
+      case .keyboardUpArrow: command = "pickerUp"
+      case .keyboardDownArrow: command = "pickerDown"
+      case .keyboardLeftArrow: command = "pickerLeft"
+      case .keyboardRightArrow: command = "pickerRight"
       default:
         endPicker(commit: false)
         return code == .keyboardEscape
       }
+      if onPicker?(command) == true { return true }
+      endPicker(commit: false)
+      return false
     }
     return false
   }

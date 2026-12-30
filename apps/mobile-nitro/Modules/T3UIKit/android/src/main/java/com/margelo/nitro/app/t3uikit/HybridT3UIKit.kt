@@ -1656,9 +1656,9 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
         event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT -> "pickerRight"
         else -> null
       }
-      if (command == null) {
+      if (command == null || !enabledHardwareCommands.contains(command)) {
         endThreadPicker(false)
-        return event.keyCode == KeyEvent.KEYCODE_ESCAPE
+        return event.keyCode == KeyEvent.KEYCODE_ESCAPE && enabledHardwareCommands.contains("pickerCancel")
       }
       hardwareCommandCallback?.callAndForget(command)
       return true

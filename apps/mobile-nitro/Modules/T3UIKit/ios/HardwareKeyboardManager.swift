@@ -29,7 +29,7 @@ public final class T3HardwareKeyboardManager {
       jumpModifierMonitor?.onPicker = { command in
         MainActor.assumeIsolated {
           let manager = T3HardwareKeyboardManager.shared
-          guard command != "pickerHold" || manager.enabledCommands.contains(command),
+          guard command == "pickerCancel" || command == "pickerRelease" || manager.enabledCommands.contains(command),
             let listener = manager.listener else { return false }
           listener.callAndForget(command)
           return true
@@ -199,15 +199,19 @@ final class T3JumpModifierMonitor {
         continue
       }
       guard pickingThread, press.phase == .began else { continue }
+      let command: String
       switch code {
-      case .keyboardUpArrow: return onPicker?("pickerUp") == true
-      case .keyboardDownArrow: return onPicker?("pickerDown") == true
-      case .keyboardLeftArrow: return onPicker?("pickerLeft") == true
-      case .keyboardRightArrow: return onPicker?("pickerRight") == true
+      case .keyboardUpArrow: command = "pickerUp"
+      case .keyboardDownArrow: command = "pickerDown"
+      case .keyboardLeftArrow: command = "pickerLeft"
+      case .keyboardRightArrow: command = "pickerRight"
       default:
         endPicker(commit: false)
         return code == .keyboardEscape
       }
+      if onPicker?(command) == true { return true }
+      endPicker(commit: false)
+      return false
     }
     return false
   }

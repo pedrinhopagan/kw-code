@@ -583,14 +583,18 @@ export function resolveOlderSettledScopes(input: {
 export * from "./threadListLayout.ts";
 
 // #region kw:ctrl-thread-picker
+export const THREAD_PICKER_KEYS = [
+  "pickerUp",
+  "pickerDown",
+  "pickerLeft",
+  "pickerRight",
+  "pickerCancel",
+] as const;
+
 export type ThreadPickerCommand =
   | "pickerHold"
-  | "pickerUp"
-  | "pickerDown"
-  | "pickerLeft"
-  | "pickerRight"
   | "pickerRelease"
-  | "pickerCancel";
+  | (typeof THREAD_PICKER_KEYS)[number];
 
 export function isThreadPickerCommand(command: string): command is ThreadPickerCommand {
   return command.startsWith("picker");
@@ -683,7 +687,7 @@ export function createThreadPicker() {
 
     if (command === "pickerHold") {
       if (!stop && !view) {
-        stop = deadlineStore(deadlineAfter(500)).subscribe(() => {
+        stop = deadlineStore(deadlineAfter(350)).subscribe(() => {
           view = open();
           if (view) input.show(view);
         });
@@ -699,7 +703,6 @@ export function createThreadPicker() {
       }
       return;
     }
-    if (stop) view = open();
     if (!view) return;
     const { groups } = view;
     const delta = command === "pickerUp" || command === "pickerLeft" ? -1 : 1;
@@ -733,6 +736,6 @@ export function createThreadPicker() {
       return ref;
   }
 
-  return { handle, handleMobile, cancel, active: () => !!stop || !!view };
+  return { handle, handleMobile, cancel, active: () => !!stop || !!view, isOpen: () => !!view };
 }
 // #endregion kw:ctrl-thread-picker

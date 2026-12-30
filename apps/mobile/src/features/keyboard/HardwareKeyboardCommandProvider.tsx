@@ -1,6 +1,7 @@
 // #region kw:ctrl-thread-picker
 import {
   createThreadPicker,
+  THREAD_PICKER_KEYS,
   isThreadPickerCommand,
   type ThreadPickerView,
 } from "@t3tools/client-runtime/state/thread-list";
@@ -73,6 +74,7 @@ export function HardwareKeyboardCommandProvider({
   // #region kw:ctrl-thread-picker
   const [picker] = useState(createThreadPicker);
   const [selection, showSelection] = useState<ThreadPickerView | null>(null);
+  const pickerOpen = selection !== null;
   const pickerTop = useBarInset() + 8;
   const pickerLabels = {
     idle: msg({ context: "agent status" })`Idle`,
@@ -152,8 +154,12 @@ export function HardwareKeyboardCommandProvider({
     if (
       !paletteOpen &&
       (pathname === "/" || (pathname.startsWith("/threads/") && pathname.split("/").length === 4))
-    )
+    ) {
       commands.add("pickerHold");
+      if (pickerOpen) {
+        for (const key of THREAD_PICKER_KEYS) commands.add(key);
+      }
+    }
     // #endregion kw:ctrl-thread-picker
     if (pathname !== "/" || navigation.canGoBack()) commands.add("back");
     if (activeThreadRef !== null) {
@@ -165,7 +171,7 @@ export function HardwareKeyboardCommandProvider({
     }
     return [...commands];
     // #region kw:ctrl-thread-picker
-  }, [activeThreadRef, pathname, registeredCommands, navigation, paletteOpen]);
+  }, [activeThreadRef, pathname, registeredCommands, navigation, paletteOpen, pickerOpen]);
   // #endregion kw:ctrl-thread-picker
 
   const onCommand = useCallback(

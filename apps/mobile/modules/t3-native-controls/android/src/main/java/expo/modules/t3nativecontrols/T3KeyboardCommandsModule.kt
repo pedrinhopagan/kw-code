@@ -94,9 +94,9 @@ class T3KeyboardCommandsView(
       event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT -> "pickerRight"
       else -> null
     }
-    if (command == null) {
+    if (command == null || !enabledCommands.contains(command)) {
       endThreadPicker(false)
-      return event.keyCode == KeyEvent.KEYCODE_ESCAPE
+      return event.keyCode == KeyEvent.KEYCODE_ESCAPE && enabledCommands.contains("pickerCancel")
     }
     onCommand(mapOf("command" to command))
     return true

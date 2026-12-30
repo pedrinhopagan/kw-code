@@ -1,5 +1,5 @@
 // #region kw:alt-hold-picker
-const TAP_MAX_MS = 400;
+const TAP_MAX_MS = 250;
 // #endregion kw:alt-hold-picker
 
 interface AltMenuKeyInput {
@@ -43,7 +43,7 @@ export function makeAltMenuTap(open: () => void) {
       if (input.code === armedCode) {
         armedCode = null;
         // #region kw:alt-hold-picker
-        if (performance.now() - armedAt > TAP_MAX_MS) return;
+        if (performance.now() - armedAt >= TAP_MAX_MS) return;
         // #endregion kw:alt-hold-picker
         open();
       }

@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { runWithModelPickersClosed } from "~/modelPickerVisibility";
 
-const OPEN_DELAY_MS = 500;
+const OPEN_DELAY_MS = 250;
 const POPUP = '[data-slot="popover-popup"]';
 
 export type PickerArrow = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight";

@@ -105,6 +105,7 @@ export function ThreadPicker(
       if (!picker.active()) return;
       const command = pickerKeys.get(event.key);
       if (
+        !picker.isOpen() ||
         !command ||
         !event.ctrlKey ||
         event.altKey ||

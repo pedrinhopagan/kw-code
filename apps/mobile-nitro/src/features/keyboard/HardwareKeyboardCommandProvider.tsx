@@ -2,6 +2,7 @@
 import {
   createThreadPicker,
   isThreadPickerCommand,
+  THREAD_PICKER_KEYS,
 } from "@t3tools/client-runtime/state/thread-list";
 import { useState } from "react";
 import { openAppLink } from "../../navigation/rootNavigation.ts";
@@ -59,6 +60,7 @@ export function HardwareKeyboardCommandProvider() {
   const activeThreadRef = activeRoute.threadRef;
   // #region kw:ctrl-thread-picker
   const [picker] = useState(createThreadPicker);
+  const pickerOpen = useAtomValue(threadPickerAtom) !== null;
   // #endregion kw:ctrl-thread-picker
   const activeThread = useAtomValue(
     activeThreadRef ? environmentThreadShells.threadShellAtom(activeThreadRef) : NO_THREAD,
@@ -204,13 +206,14 @@ export function HardwareKeyboardCommandProvider() {
     return () => registerCommandPaletteCommandRunner(null);
   }, [onCommand]);
 
+  // #region kw:ctrl-thread-picker
   useEffect(() => {
-    setHardwareKeyboardCommands(enabledCommands, (raw) => {
+    const commands = pickerOpen ? [...enabledCommands, ...THREAD_PICKER_KEYS] : enabledCommands;
+    setHardwareKeyboardCommands(commands, (raw) => {
       onCommand(raw as HardwareKeyboardCommand);
     });
-  }, [enabledCommands, onCommand]);
+  }, [enabledCommands, onCommand, pickerOpen]);
 
-  // #region kw:ctrl-thread-picker
   useEffect(
     () => () => {
       picker.cancel();
