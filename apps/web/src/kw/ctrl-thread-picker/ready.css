@@ -7,7 +7,12 @@
   border-radius: inherit;
 }
 
-[data-slot="composer-host"][data-thread-picker-ready],
+[data-slot="composer-host"][data-thread-picker-ready] {
+  background-color: rgb(234 179 8 / 12%);
+  outline: 2px solid rgb(234 179 8 / 75%);
+  outline-offset: -2px;
+}
+
 [data-slot="sidebar-inset"][data-thread-picker-ready]::after {
   outline: 1px solid color-mix(in srgb, var(--primary) 65%, transparent);
   outline-offset: -1px;
@@ -23,5 +28,6 @@
 @keyframes thread-picker-ready {
   from {
     outline-color: transparent;
+    background-color: transparent;
   }
 }

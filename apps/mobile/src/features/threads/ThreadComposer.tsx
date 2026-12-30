@@ -308,8 +308,12 @@ function ThreadPickerCue({ radius }: { radius: number }) {
   return ready ? (
     <View
       pointerEvents="none"
-      className="absolute inset-0 border border-primary opacity-65"
-      style={{ borderRadius: radius }}
+      className="absolute inset-0 border-2"
+      style={{
+        borderRadius: radius,
+        borderColor: "rgba(234, 179, 8, 0.75)",
+        backgroundColor: "rgba(234, 179, 8, 0.12)",
+      }}
     />
   ) : null;
 }

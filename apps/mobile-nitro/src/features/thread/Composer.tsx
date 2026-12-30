@@ -400,8 +400,12 @@ function ComposerSurface(props: { readonly radius: number; readonly children: Re
         {ready && (
           <View
             isUserInteractionEnabled={false}
-            layout={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderWidth: 1 }}
-            style={{ borderColor: theme.primary, cornerRadius: props.radius, opacity: 0.65 }}
+            layout={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderWidth: 2 }}
+            style={{
+              borderColor: "rgba(234, 179, 8, 0.75)",
+              background: "rgba(234, 179, 8, 0.12)",
+              cornerRadius: props.radius,
+            }}
           />
         )}
         {/* #endregion kw:ctrl-thread-picker */}
