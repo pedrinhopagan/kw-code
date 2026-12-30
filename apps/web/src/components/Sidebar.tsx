@@ -4006,7 +4006,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         workingThreads={workingThreads}
         snoozedThreads={snoozedThreads}
         settledThreads={settledThreads}
-        projectTitle={searchProjectTitleOf}
+        projectOf={projectOf}
+        rankOf={projectClusterOrder.rankOf}
+        rowProps={(thread) => {
+          const key = `${thread.environmentId}:${thread.projectId}` as const;
+          return {
+            layout: rowLayout,
+            project: projectByKey.get(key) ?? null,
+            projectDisplayName: projectDisplayNameByKey.get(key) ?? null,
+            projectIconFallbacks: projectIconFallbacksByKey.get(key),
+            environmentLabel: environmentLabelById.get(thread.environmentId) ?? null,
+            environmentMachine: environmentMachineById.get(thread.environmentId) ?? "server",
+            providerEntryByInstanceId:
+              providerEntriesByEnvironment.get(thread.environmentId) ?? EMPTY_PROVIDER_ENTRIES,
+            multiplePullRequestsSupported: serverConfigs.has(thread.environmentId),
+            timestampFormat,
+            wokeAt: threadWokeAt(thread, { now: snoozeNow }),
+          };
+        }}
         onNavigate={(ref) => {
           if (sectionByThreadKey.has(scopedThreadKey(ref))) void navigateToThread(ref);
         }}

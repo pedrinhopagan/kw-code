@@ -9,6 +9,13 @@ import {
 
 // #region kw:ctrl-thread-picker
 import { deadlineAfter, deadlineStore } from "../clock.ts";
+import type { HomeProjectScope } from "./homeProjectScopes.ts";
+import { formatCompactRelativeTime } from "../relativeTime.ts";
+import type { M } from "gt-i18n";
+import { threadWokeAt } from "./threadSettled.ts";
+import { resolveSettledThreadTimestamp, resolveThreadActivityTimestamp } from "./threadSort.ts";
+import { resolveThreadProviderInstance } from "./threadProviderInstance.ts";
+import type { ThreadListProvider } from "./threadListEnvironments.ts";
 // #endregion kw:ctrl-thread-picker
 import { scopeThreadRef, scopedThreadKey } from "../environment/scoped.ts";
 import { threadKey as threadEntityKey } from "./entities.ts";
@@ -605,23 +612,140 @@ export type ThreadPickerLists = Pick<
   "pinnedThreads" | "activeThreads" | "workingThreads" | "snoozedThreads" | "settledThreads"
 >;
 
-interface ThreadPickerGroup {
-  readonly status: "idle" | "working" | "snoozed" | "settled";
-  readonly threads: readonly EnvironmentThreadShell[];
+interface ThreadPickerProject {
+  readonly scope: HomeProjectScope | undefined;
+  readonly key: string;
+  readonly start: number;
+  readonly count: number;
 }
 
-function pickerGroups(lists: ThreadPickerLists): ThreadPickerGroup[] {
+interface ThreadPickerGroup {
+  readonly now: string;
+  readonly status: "idle" | "working" | "snoozed" | "settled";
+  readonly threads: readonly EnvironmentThreadShell[];
+  readonly projects: readonly ThreadPickerProject[];
+}
+
+type ThreadPickerSource = ThreadPickerLists & {
+  projectOf: (thread: EnvironmentThreadShell) => string;
+  rankOf?: (project: string) => number;
+  scopes?: ReadonlyMap<string, HomeProjectScope>;
+};
+
+function pickerGroups(
+  lists: ThreadPickerSource,
+  current: EnvironmentThreadShell | null,
+  now: string,
+) {
   const idle: EnvironmentThreadShell[] = [];
   const working: EnvironmentThreadShell[] = [];
   for (const thread of [...lists.pinnedThreads, ...lists.activeThreads]) {
     (isThreadWorking(thread) ? working : idle).push(thread);
   }
-  return [
-    { status: "idle", threads: idle },
-    { status: "working", threads: [...working, ...lists.workingThreads] },
-    { status: "snoozed", threads: lists.snoozedThreads },
-    { status: "settled", threads: lists.settledThreads },
-  ];
+  const sections = {
+    idle,
+    working: [...working, ...lists.workingThreads],
+    snoozed: [...lists.snoozedThreads],
+    settled: [...lists.settledThreads],
+  };
+  if (current) {
+    const key = pickerKey(current);
+    if (
+      !Object.values(sections).some((threads) =>
+        threads.some((thread) => pickerKey(thread) === key),
+      )
+    ) {
+      const status = effectiveSnoozed(current, { now })
+        ? "snoozed"
+        : current.settledOverride === "settled"
+          ? "settled"
+          : isThreadWorking(current)
+            ? "working"
+            : "idle";
+      sections[status].unshift(current);
+    }
+  }
+  return (["idle", "working", "snoozed", "settled"] as const).map((status): ThreadPickerGroup => {
+    const buckets = new Map<string, EnvironmentThreadShell[]>();
+    for (const thread of sections[status]) {
+      const key = lists.projectOf(thread);
+      const members = buckets.get(key);
+      if (members) members.push(thread);
+      else buckets.set(key, [thread]);
+    }
+    const entries = [...buckets];
+    const rankOf = lists.rankOf;
+    if (rankOf && (status === "idle" || status === "working")) {
+      const rank = ([key, members]: [string, EnvironmentThreadShell[]]) =>
+        members[0]?.pinnedAt != null ? -1 : members.length > 1 ? rankOf(key) : Infinity;
+      entries.sort((left, right) => rank(left) - rank(right));
+    }
+    const threads: EnvironmentThreadShell[] = [];
+    const projects = entries.map(([key, members]) => {
+      const start = threads.length;
+      for (const member of members) threads.push(member);
+      return { key, start, count: members.length, scope: lists.scopes?.get(key) };
+    });
+    return { status, threads, projects, now };
+  });
+}
+
+export function threadPickerWindow(view: ThreadPickerView, size: number) {
+  const { threads, projects } = view.group;
+  const start = Math.max(0, Math.min(view.index - Math.floor(size / 2), threads.length - size));
+  const end = start + size;
+  return projects
+    .filter((project) => project.start < end && project.start + project.count > start)
+    .map((project) => {
+      const first = Math.max(start, project.start);
+      return {
+        ...project,
+        start: first,
+        threads: threads.slice(first, Math.min(end, project.start + project.count)),
+      };
+    });
+}
+
+export function mobileThreadPickerWindow(
+  view: ThreadPickerView,
+  availableHeight: number,
+  providersByEnvironmentId: ReadonlyMap<EnvironmentId, readonly ThreadListProvider[]>,
+  resolve: M,
+) {
+  const size = Math.max(1, Math.min(3, Math.floor((availableHeight - 48) / 148)));
+  const { now } = view.group;
+  const groups = threadPickerWindow(view, size).map(({ key, start, scope, count, threads }) => ({
+    key,
+    title: scope?.title,
+    count,
+    rows: threads.map((thread, offset) => {
+      const providers = providersByEnvironmentId.get(thread.environmentId);
+      const project =
+        scope?.projects.find(
+          (candidate) =>
+            candidate.environmentId === thread.environmentId && candidate.id === thread.projectId,
+        ) ??
+        scope?.representative ??
+        null;
+      const timestamp =
+        (view.group.status === "settled" ? resolveSettledThreadTimestamp(thread) : null) ??
+        resolveThreadActivityTimestamp(thread) ??
+        thread.createdAt;
+      return {
+        thread,
+        selected: start + offset === view.index,
+        pinned: thread.pinnedAt != null,
+        wokeAt: threadWokeAt(thread, { now }),
+        timeLabel: formatCompactRelativeTime(timestamp, resolve, Date.parse(now)),
+        project,
+        projectDisplayName: scope?.title ?? null,
+        projectIconFallbacks: scope?.projects.filter((candidate) => candidate !== project),
+        providers,
+        providerInstance: resolveThreadProviderInstance(providers, thread),
+      };
+    }),
+  }));
+  return { height: Math.max(0, Math.min(availableHeight, 48 + size * 148)), groups };
 }
 
 export interface ThreadPickerView {
@@ -651,14 +775,14 @@ export function createThreadPicker() {
     input: {
       current: EnvironmentThreadShell | null;
       now: string;
-      read: () => ThreadPickerLists;
+      read: () => ThreadPickerSource;
       show: (view: ThreadPickerView | null) => void;
     },
   ) {
     const open = () => {
       stop?.();
       stop = undefined;
-      const groups = pickerGroups(input.read());
+      const groups = pickerGroups(input.read(), input.current, input.now);
       const { current } = input;
       if (current) {
         const key = pickerKey(current);
@@ -666,20 +790,6 @@ export function createThreadPicker() {
           const index = group.threads.findIndex((thread) => pickerKey(thread) === key);
           if (index >= 0) return { groups, group, index, thread: group.threads[index]! };
         }
-        const status = effectiveSnoozed(current, input)
-          ? "snoozed"
-          : current.settledOverride === "settled"
-            ? "settled"
-            : isThreadWorking(current)
-              ? "working"
-              : "idle";
-        const at = groups.findIndex((group) => group.status === status);
-        const group = {
-          status,
-          threads: [current, ...groups[at]!.threads],
-        } satisfies ThreadPickerGroup;
-        groups[at] = group;
-        return { groups, group, index: 0, thread: current };
       }
       const group = groups.find((candidate) => candidate.threads.length > 0);
       return group ? { groups, group, index: 0, thread: group.threads[0]! } : null;
@@ -723,13 +833,29 @@ export function createThreadPicker() {
     command: ThreadPickerCommand,
     current: EnvironmentThreadShell | null,
     readThreads: () => readonly EnvironmentThreadShell[],
+    readProjects: () => readonly HomeProjectScope[],
     now: string,
     show: (view: ThreadPickerView | null) => void,
   ) {
     const ref = handle(command, {
       current,
       now,
-      read: () => partitionThreadList({ threads: readThreads(), now, workingShelfEnabled: true }),
+      read: () => {
+        const keys = new Map<string, string>();
+        const scopes = new Map(readProjects().map((scope) => [scope.key, scope]));
+        for (const group of scopes.values()) {
+          for (const ref of group.projectRefs)
+            keys.set(`${ref.environmentId}:${ref.projectId}`, group.key);
+        }
+        return {
+          ...partitionThreadList({ threads: readThreads(), now, workingShelfEnabled: true }),
+          scopes,
+          projectOf: (thread) => {
+            const key = `${thread.environmentId}:${thread.projectId}`;
+            return keys.get(key) ?? key;
+          },
+        };
+      },
       show,
     });
     if (ref && readThreads().some((thread) => pickerKey(thread) === scopedThreadKey(ref)))

@@ -2,6 +2,7 @@ import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environ
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   createThreadPicker,
+  threadPickerWindow,
   type ThreadPickerCommand,
   type ThreadPickerLists,
   type ThreadPickerView,
@@ -9,7 +10,7 @@ import {
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { T, useGT } from "gt-react";
 import { CheckIcon } from "lucide-react";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { isCommandPaletteOpen } from "~/commandPaletteBus";
@@ -23,7 +24,8 @@ import { isTerminalFocused } from "~/lib/terminalFocus";
 import { cn } from "~/lib/utils";
 import { isModelPickerOpen } from "~/modelPickerVisibility";
 import { isInsideKeybindingCapture } from "~/shortcuts/dispatcher";
-import { textDirection } from "~/textDirection";
+import { ProjectFavicon } from "~/components/ProjectFavicon";
+import { SidebarThreadRow } from "~/components/sidebar/SidebarThreadRow";
 
 const pickerKeys = new Map<string, ThreadPickerCommand>([
   ["ArrowUp", "pickerUp"],
@@ -52,11 +54,31 @@ function inSidebarOrder(lists: ThreadPickerLists, rows: readonly SidebarListItem
   };
 }
 
+type RowProps = Pick<
+  ComponentProps<typeof SidebarThreadRow>,
+  | "layout"
+  | "project"
+  | "projectDisplayName"
+  | "projectIconFallbacks"
+  | "environmentLabel"
+  | "environmentMachine"
+  | "providerEntryByInstanceId"
+  | "multiplePullRequestsSupported"
+  | "timestampFormat"
+  | "wokeAt"
+>;
+
+const noop = () => {};
+const noPanel = () => false;
+const reveal = (node: HTMLDivElement | null) => node?.scrollIntoView({ block: "center" });
+
 export function ThreadPicker(
   props: ThreadPickerLists & {
     current: EnvironmentThreadShell | null;
     rows: readonly SidebarListItem[];
-    projectTitle: (thread: EnvironmentThreadShell) => string | null;
+    projectOf: (thread: EnvironmentThreadShell) => string;
+    rankOf: (project: string) => number;
+    rowProps: (thread: EnvironmentThreadShell) => RowProps;
     onNavigate: (ref: ScopedThreadRef) => void;
   },
 ) {
@@ -64,7 +86,11 @@ export function ThreadPicker(
   const container = usePortalContainer();
   const [picker] = useState(createThreadPicker);
   const [view, show] = useState<ThreadPickerView | null>(null);
-  const read = useStableCallback(() => inSidebarOrder(props, props.rows));
+  const read = useStableCallback(() => ({
+    ...inSidebarOrder(props, props.rows),
+    projectOf: props.projectOf,
+    rankOf: props.rankOf,
+  }));
   const send = useStableCallback((command: ThreadPickerCommand) => {
     const ref = picker.handle(command, {
       current: props.current,
@@ -142,7 +168,9 @@ export function ThreadPicker(
     snoozed: gt({ context: "sidebar section" })`Snoozed`,
     settled: gt({ context: "sidebar section" })`Settled`,
   };
-  const start = view ? Math.max(0, Math.min(view.index - 3, view.group.threads.length - 7)) : 0;
+  const currentKey = props.current && keyOf(props.current);
+  const snoozed = view?.group.status === "snoozed";
+  const settled = view?.group.status === "settled";
   return (
     <>
       <div ref={listen} aria-live="polite" aria-atomic="true" className="sr-only">
@@ -151,8 +179,8 @@ export function ThreadPicker(
       {view &&
         createPortal(
           <div className="pointer-events-none fixed inset-0 z-[130] grid grid-cols-1 place-items-center bg-black/15 p-3">
-            <div className="w-full max-w-md overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-2xl">
-              <div className="flex items-center gap-1 border-b p-2 text-xs font-medium">
+            <div className="flex h-[34rem] max-h-[calc(100dvh-1.5rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-2xl">
+              <div className="flex shrink-0 items-center gap-1 border-b p-2 text-xs font-medium">
                 {view.groups.map(({ status, threads }) => (
                   <div
                     key={status}
@@ -167,38 +195,105 @@ export function ThreadPicker(
                   </div>
                 ))}
               </div>
-              <div role="listbox" aria-label={labels[view.group.status]} className="p-1.5">
-                {view.group.threads.slice(start, start + 7).map((thread, offset) => {
-                  const key = keyOf(thread);
-                  const selected = offset + start === view.index;
-                  return (
-                    <div
-                      key={key}
-                      role="option"
-                      aria-selected={selected}
-                      aria-posinset={start + offset + 1}
-                      aria-setsize={view.group.threads.length}
-                      className="flex h-9 items-center gap-2 rounded-lg px-2.5 text-sm aria-selected:bg-primary/20 aria-selected:font-medium aria-selected:inset-ring-1 aria-selected:inset-ring-primary/60"
-                    >
-                      <span className="size-3.5 shrink-0 text-primary">
-                        {props.current && key === keyOf(props.current) && (
-                          <CheckIcon className="size-3.5" />
+              <div
+                key={view.group.status}
+                role="listbox"
+                aria-label={labels[view.group.status]}
+                className="min-h-0 flex-1 overflow-hidden bg-sidebar px-2 pb-1.5 text-sidebar-foreground"
+              >
+                {threadPickerWindow(view, snoozed || settled ? 29 : 15).map(
+                  ({ key, start, count, threads }) => {
+                    const first = props.rowProps(threads[0]!);
+                    const title = first.projectDisplayName ?? first.project?.title;
+                    return (
+                      <div key={key} role="group" aria-label={title} className="not-first:mt-1">
+                        {title && (
+                          <div className="sticky top-0 z-20 flex h-8 items-center gap-1.5 bg-sidebar px-(--sidebar-row-content-inset) text-xs font-medium">
+                            {first.project && (
+                              <ProjectFavicon
+                                project={first.project}
+                                fallbackProjects={first.projectIconFallbacks ?? []}
+                                className="size-3.5 shrink-0"
+                              />
+                            )}
+                            <span dir="auto" className="min-w-0 truncate">
+                              {title}
+                            </span>
+                            <span className="ms-auto font-normal tabular-nums text-sidebar-muted-foreground">
+                              {count}
+                            </span>
+                          </div>
                         )}
-                      </span>
-                      <span dir={textDirection(thread.title)} className="truncate">
-                        {thread.title}
-                      </span>
-                      <span
-                        dir="auto"
-                        className="ms-auto max-w-1/3 truncate text-xs font-normal text-muted-foreground"
-                      >
-                        {props.projectTitle(thread)}
-                      </span>
-                    </div>
-                  );
-                })}
+                        {threads.map((thread, offset) => {
+                          const index = start + offset;
+                          const selected = index === view.index;
+                          const current = currentKey === keyOf(thread);
+                          return (
+                            <div
+                              key={keyOf(thread)}
+                              ref={selected ? reveal : undefined}
+                              role="option"
+                              aria-label={thread.title}
+                              aria-selected={selected}
+                              aria-current={current || undefined}
+                              aria-posinset={index + 1}
+                              aria-setsize={view.group.threads.length}
+                              className="relative scroll-mt-8 rounded-lg ps-5 aria-selected:after:absolute aria-selected:after:inset-0 aria-selected:after:z-10 aria-selected:after:rounded-lg aria-selected:after:bg-primary/10 aria-selected:after:inset-ring-1 aria-selected:after:inset-ring-primary/55"
+                            >
+                              {current && (
+                                <CheckIcon className="absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-primary" />
+                              )}
+                              <ul
+                                inert
+                                className="[&_[data-sidebar-row]]:bg-transparent [&_[data-sidebar-row]]:ring-0"
+                              >
+                                <SidebarThreadRow
+                                  {...(offset === 0 ? first : props.rowProps(thread))}
+                                  preview
+                                  thread={thread}
+                                  variant={snoozed || settled ? "slim" : "card"}
+                                  variantAction={
+                                    snoozed ? "unsnooze" : settled ? "unsettle" : "settle"
+                                  }
+                                  settlementSupported={false}
+                                  snoozeSupported={false}
+                                  pinningSupported={false}
+                                  isPinned={thread.pinnedAt != null}
+                                  dropVerb={null}
+                                  dragOverPinned={false}
+                                  sweepAction={null}
+                                  snoozedUntil={snoozed ? (thread.snoozedUntil ?? null) : null}
+                                  isActive={selected}
+                                  isRouteThread={current}
+                                  readOpensPullRequestsInRightPanel={noPanel}
+                                  jumpLabel={null}
+                                  onThreadClick={noop}
+                                  onThreadActivate={noop}
+                                  onStartRename={noop}
+                                  onRenameTitleChange={noop}
+                                  onCommitRename={noop}
+                                  onCancelRename={noop}
+                                  isRenaming={false}
+                                  renamingTitle=""
+                                  onContextMenu={noop}
+                                  onSettle={noop}
+                                  onActionSweepStart={noop}
+                                  onUnsettle={noop}
+                                  onSnooze={noop}
+                                  onUnsnooze={noop}
+                                  onUnpin={noop}
+                                  onAcknowledgeWoke={noop}
+                                />
+                              </ul>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  },
+                )}
               </div>
-              <div className="flex items-center justify-between gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
+              <div className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
                 <div className="flex items-center gap-1.5">
                   <Kbd>Ctrl</Kbd>
                   <T>Release to open</T>
