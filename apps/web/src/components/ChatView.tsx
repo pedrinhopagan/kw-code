@@ -4454,6 +4454,8 @@ export default function ChatView(props: ChatViewProps) {
               <TimelineContexts
                 workspace={threadWorkspace}
                 pickModel={canOperateThread ? onProviderModelSelectStable : null}
+                threadKey={displayedTimelineKey}
+                embedded={embedded}
               >
                 {/* #endregion kw:handoff-model-pick */}
                 <ThreadTimeline

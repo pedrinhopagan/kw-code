@@ -169,6 +169,7 @@ import {
   McpAppTimelineRow,
 } from "./TimelineAssistantRows";
 // #region kw:imports
+import { KeptAwayContext } from "~/kw/kept-threads/keptAway";
 import { AssistantChoiceChips } from "~/kw/assistant-choices/AssistantChoiceChips";
 // #endregion kw:imports
 import { V2EventTimelineRow } from "./TimelineV2EventRow";
@@ -405,14 +406,17 @@ export interface TimelineTurnNavigation {
 }
 
 export function MessagesTimeline(props: MessagesTimelineProps) {
+  // #region kw:kept-threads
+  const keptAway = use(KeptAwayContext);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Speech follows the displayed thread rather than the lifetime of virtualized message rows.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    if (keptAway) return;
+    return () => {
       if (readAloudController.getSnapshot().id?.startsWith(`${props.routeThreadKey}:`))
         readAloudController.stop();
-    },
-    [props.routeThreadKey],
-  );
+    };
+  }, [props.routeThreadKey, keptAway]);
+  // #endregion kw:kept-threads
   const find = useContext(ThreadFindTimelineContext);
   const findOpen = find?.findOpen ?? props.findOpen;
   return (
@@ -522,6 +526,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
   );
   const gt = useGT();
   const canvas = use(ChatCanvasTimelineContext);
+  // #region kw:kept-threads
+  const keptAway = use(KeptAwayContext);
+  // #endregion kw:kept-threads
   const previewEndInset = canvas?.previewEndInset;
   const contentInsetEndAdjustment =
     previewEndInset == null ? composerInsetEnd : Math.max(composerInsetEnd, previewEndInset);
@@ -559,6 +566,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const [alignedThreadKey, setAlignedThreadKey] = useState<string | null>(null);
   const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [settlingListIdentity, setSettlingListIdentity] = useState<string | null>(listIdentityKey);
+  // #region kw:kept-threads
+  const [wasKeptAway, setWasKeptAway] = useState(keptAway);
+  if (wasKeptAway !== keptAway) {
+    setWasKeptAway(keptAway);
+    setSettlingListIdentity(listIdentityKey);
+  }
+  // #endregion kw:kept-threads
   const [playingAudioRows, setPlayingAudioRows] = useState<ReadonlyMap<HTMLAudioElement, string>>(
     () => new Map(),
   );
@@ -1035,7 +1049,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
         };
   const [minimapHitStrip, setMinimapHitStrip] = useState({ left: 0, width: 0 });
   const minimapRef = useRef<ComponentRef<typeof TimelineMinimap>>(null);
-  useImperativeHandle(turnNavigationRef, () => ({
+  // #region kw:kept-threads
+  useImperativeHandle(keptAway ? null : turnNavigationRef, () => ({
+    // #endregion kw:kept-threads
     step: (direction) => minimapRef.current?.step(direction) ?? false,
   }));
   const handleAnchorReady = (info: { anchorIndex: number | undefined }) => {
@@ -1743,7 +1759,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
       layoutResizedRef.current = false;
       listRef.current = null;
       registerTimeline?.(null);
-      setTimelineScrollNode(null);
+      // #region kw:kept-threads
+      // #endregion kw:kept-threads
     };
   });
 
@@ -1971,7 +1988,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
               />
             ) : null}
             <LegendList<MessagesTimelineRow>
-              ref={setTimelineList}
+              // #region kw:kept-threads
+              ref={keptAway ? null : setTimelineList}
+              // #endregion kw:kept-threads
               data={rows}
               extraData={listExtraData}
               keyExtractor={keyExtractor}

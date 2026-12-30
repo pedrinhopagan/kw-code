@@ -10,6 +10,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-list";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { type RefObject, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { isCommandPaletteOpen } from "~/commandPaletteBus";
 import { isRecentThreadSwitcherOpen } from "~/components/recentThreads/recentThreadVisitsStore";
@@ -17,6 +18,7 @@ import { useSidebar } from "~/components/ui/sidebar";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { isPreviewFocused } from "~/lib/previewFocus";
 import { isTerminalFocused } from "~/lib/terminalFocus";
+import { cn } from "~/lib/utils";
 import { isModelPickerOpen } from "~/modelPickerVisibility";
 import { isInsideKeybindingCapture } from "~/shortcuts/dispatcher";
 
@@ -270,14 +272,32 @@ export function ThreadPicker(props: {
   });
 
   return (
-    <div
-      ref={listen}
-      data-thread-picker-open={props.selected ? "" : undefined}
-      aria-live="polite"
-      aria-atomic="true"
-      className="sr-only"
-    >
-      {props.selected?.thread.title}
-    </div>
+    <>
+      <div ref={listen} aria-live="polite" aria-atomic="true" className="sr-only">
+        {props.selected?.thread.title}
+      </div>
+      <PickerVeil open={props.selected !== null} />
+    </>
+  );
+}
+
+function PickerVeil({ open }: { readonly open: boolean }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const layout = anchor?.closest('[data-slot="sidebar-wrapper"]');
+  return (
+    <span ref={setAnchor} hidden>
+      {layout
+        ? createPortal(
+            <div
+              aria-hidden="true"
+              className={cn(
+                "pointer-events-none fixed inset-y-0 right-0 left-(--sidebar-width) z-50 bg-background/10 backdrop-blur-xs transition-[opacity,visibility] duration-150 ease-out motion-reduce:transition-none",
+                open ? "invisible opacity-0 md:visible md:opacity-100" : "invisible opacity-0",
+              )}
+            />,
+            layout,
+          )
+        : null}
+    </span>
   );
 }

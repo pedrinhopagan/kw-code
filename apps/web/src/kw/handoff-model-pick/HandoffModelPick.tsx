@@ -1,26 +1,31 @@
 import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { useGT } from "gt-react";
-import { createContext, use, type ReactNode } from "react";
+import { use, type ReactNode } from "react";
 
 import { ProviderInstanceIcon, providerTextColor } from "~/components/chat/ProviderInstanceIcon";
 import { ThreadWorkspaceMutationIdProvider } from "~/components/chat/ThreadWorkspaceReaders";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import type { ThreadWorkspace } from "~/hooks/useWorkspaceRevision";
 import { cn } from "~/lib/utils";
+import { KeptByThread } from "~/kw/kept-threads/KeptByThread";
 import type { ProviderInstanceEntry } from "~/providerInstances";
 
-type PickModel = (instanceId: ProviderInstanceId, model: string) => void;
-
-const HandoffModelPickContext = createContext<PickModel | null>(null);
+import { HandoffModelPickContext, type PickModel } from "./handoffModelPickContext";
 
 export function TimelineContexts(props: {
   readonly workspace: ThreadWorkspace;
   readonly pickModel: PickModel | null;
+  readonly threadKey: string;
+  readonly embedded: boolean;
   readonly children: ReactNode;
 }) {
   return (
     <ThreadWorkspaceMutationIdProvider workspace={props.workspace}>
-      <HandoffModelPickContext value={props.pickModel}>{props.children}</HandoffModelPickContext>
+      <HandoffModelPickContext value={props.pickModel}>
+        <KeptByThread threadKey={props.threadKey} embedded={props.embedded}>
+          {props.children}
+        </KeptByThread>
+      </HandoffModelPickContext>
     </ThreadWorkspaceMutationIdProvider>
   );
 }

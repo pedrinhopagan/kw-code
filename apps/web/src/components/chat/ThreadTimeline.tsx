@@ -12,6 +12,9 @@ import {
 import { FileLinkOpenerContext } from "../files/fileLinkOpener";
 import { openFileLinkFromChat } from "../files/FilePreviewDialog";
 import { MessagesTimeline } from "./MessagesTimeline";
+// #region kw:imports
+import { useHeldWhileAway, useKeptAway } from "~/kw/kept-threads/keptAway";
+// #endregion kw:imports
 
 /**
  * The timeline with the streamed text. ChatView reads the thread through its quiet
@@ -38,8 +41,12 @@ export function ThreadTimeline({
   syncing: boolean;
   detailLoading: boolean;
 }) {
-  const visibleTurnItems = useTimelineVisibleTurnItems(threadDetailRef);
-  const nodes = useThreadNodes(threadDetailRef);
+  // #region kw:kept-threads
+  const keptAway = useKeptAway();
+  const shownDetailRef = keptAway ? null : threadDetailRef;
+  const visibleTurnItems = useHeldWhileAway(keptAway, useTimelineVisibleTurnItems(shownDetailRef));
+  const nodes = useHeldWhileAway(keptAway, useThreadNodes(shownDetailRef));
+  // #endregion kw:kept-threads
   const remembered = peekRememberedThreadTimeline<ReadonlyArray<TimelineEntry>>(activeThreadKey);
   const serverEntries = useIncrementalTimelineEntries(
     activeThreadKey,

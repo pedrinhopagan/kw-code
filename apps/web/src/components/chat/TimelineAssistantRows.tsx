@@ -31,6 +31,9 @@ import { MessageCopyButton } from "./MessageCopyButton";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
 import { cn } from "~/lib/utils";
+// #region kw:imports
+import { KeptAwayContext, useHeldWhileAway } from "~/kw/kept-threads/keptAway";
+// #endregion kw:imports
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
 import { readEnvironmentThreadsWithFamily, readThreadTurnItems } from "../../state/entities";
 import { useV2ItemSupport } from "../../state/v2ItemSupport";
@@ -42,10 +45,16 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
   // The timeline holds a streaming message's row while only its text grows.
-  const liveText = useAssistantMessageText(
-    row.message.streaming ? ctx.threadRef : null,
-    row.projectedItem?.item.id,
+  // #region kw:kept-threads
+  const keptAway = row.message.streaming && use(KeptAwayContext);
+  const liveText = useHeldWhileAway(
+    keptAway,
+    useAssistantMessageText(
+      row.message.streaming && !keptAway ? ctx.threadRef : null,
+      row.projectedItem?.item.id,
+    ),
   );
+  // #endregion kw:kept-threads
   const text = liveText ?? row.message.text;
   const readAloudId = `${ctx.routeThreadKey}:${row.message.id}`;
   const emptyResponse = !row.message.streaming && text.trim().length === 0;
