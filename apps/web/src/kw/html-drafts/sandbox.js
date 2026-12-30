@@ -3,7 +3,7 @@
   const nonce = document.currentScript.dataset.preview;
   window.addEventListener("load", () => parent.postMessage(nonce, "*", [port2]), { once: true });
 
-  host.onmessage = ({ data: { html, values, fragment, enabled, links } }) => {
+  host.onmessage = ({ data: { html, values, fragment, enabled, links, chat } }) => {
     document.open();
     if (fragment) location.hash = fragment;
     if (links) {
@@ -11,9 +11,57 @@
       window.addEventListener("auxclick", openLink);
     }
     if (enabled) install(values);
+    if (chat)
+      document.addEventListener("DOMContentLoaded", () => connectJudge(chat), { once: true });
     document.write(html);
     document.close();
   };
+
+  function connectJudge(chat) {
+    const api = window.TriageComposer;
+    const summary = document.querySelector("#j-summary");
+    const confirm = summary?.querySelector("#j-export");
+    const origin = summary?.querySelector("#j-origin")?.getAttribute("href");
+    if (!api?.copy || !confirm) return;
+    const sameThread = origin === chat;
+    const errors = {
+      inactive: "Clique de novo para copiar a revisão.",
+      copy: "Não foi possível copiar. A revisão continua aqui.",
+      draft: "O chat não pôde receber a revisão. Confira o rascunho e o limite de anexos.",
+      attachments: "O texto foi colado, mas faltam anexos. Confira o rascunho antes de enviar.",
+      failed: "Não foi possível concluir. Sua revisão continua aqui.",
+    };
+    confirm.querySelector("span").textContent = sameThread
+      ? "Copiar e colar no chat"
+      : "Copiar revisão";
+    for (const button of [confirm, document.querySelector("#j-copy")]) {
+      if (!button?.onclick) continue;
+      const click = button.onclick;
+      button.onclick = null;
+      button.addEventListener("click", (event) => {
+        if (!event.isTrusted) return;
+        const copy = api.copy;
+        const paste = sameThread && button === confirm;
+        api.copy = async ({ plain, images, fragment, missing }) => {
+          if (missing.length) throw new Error("Contexto indisponível · " + missing.join(", "));
+          const { port1, port2 } = new MessageChannel();
+          const result = new Promise((resolve) => {
+            port1.onmessage = ({ data }) => resolve(data);
+          });
+          host.postMessage({ review: { plain, images, fragment, paste } }, [port2]);
+          const error = await result;
+          port1.close();
+          if (error) throw new Error(errors[error] ?? errors.failed);
+          if (button === confirm) summary.close();
+        };
+        try {
+          return click.call(button, event);
+        } finally {
+          api.copy = copy;
+        }
+      });
+    }
+  }
 
   function openLink(event) {
     if (!event.isTrusted || event.defaultPrevented || event.button > 1) return;

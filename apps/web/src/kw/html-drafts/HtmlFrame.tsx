@@ -12,6 +12,7 @@ import { HistoryIcon } from "lucide-react";
 import { useGT } from "gt-react";
 import { useState, type ComponentPropsWithoutRef, type RefObject } from "react";
 
+import { useComposerHandleContext } from "~/composerHandleContext";
 import { toastManager } from "~/components/ui/toast";
 import { randomUUID } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
@@ -24,6 +25,7 @@ import {
   DialogTrigger,
 } from "~/components/ui/dialog";
 import sandbox from "./sandbox.js?raw";
+import { transferReview } from "./transferReview";
 import { openDraft } from "./store";
 
 type Props = ComponentPropsWithoutRef<"iframe"> & {
@@ -68,7 +70,7 @@ export function HtmlFrame({ scope, threadRef, ...props }: Props) {
 function DraftFrame({ scope, threadRef, ref, onLoad, ...props }: Props & { scope: string }) {
   const gt = useGT();
   const openLink = useStableCallback(useOpenLink(threadRef));
-  const hasThread = threadRef !== undefined;
+  const composer = useComposerHandleContext();
   const [nonce, setNonce] = useState(randomUUID);
   const [fallback, setFallback] = useState(false);
   const [history, setHistory] = useState<{
@@ -113,17 +115,28 @@ function DraftFrame({ scope, threadRef, ref, onLoad, ...props }: Props & { scope
         });
       };
       draft?.connect(port, failed, conflict);
-      if (hasThread) {
+      if (threadRef) {
         port.addEventListener(
           "message",
-          ({ data }) => {
-            if (typeof data?.url !== "string" || !isWebUrl(data.url)) return;
+          ({ data, ports }) => {
+            if (!data?.review && typeof data?.url !== "string") return;
             if (
               frame.ownerDocument.activeElement !== frame ||
               frame.inert ||
               !view.navigator.userActivation.isActive
-            )
+            ) {
+              ports[0]?.postMessage("inactive", []);
               return;
+            }
+            if (data?.review && ports[0]) {
+              const reply = ports[0];
+              void transferReview(data.review, threadRef, composer, frame).then(
+                (error) => reply.postMessage(error, []),
+                () => reply.postMessage("failed", []),
+              );
+              return;
+            }
+            if (typeof data?.url !== "string" || !isWebUrl(data.url)) return;
             void openLink(data.url, {
               event: { metaKey: false, ctrlKey: data.external === true },
             }).catch(console.error);
@@ -136,7 +149,11 @@ function DraftFrame({ scope, threadRef, ref, onLoad, ...props }: Props & { scope
       port.postMessage({
         html: withBase(html, url),
         fragment: url.hash,
-        links: hasThread ? (props.sandbox.includes("allow-popups") ? "file" : "render") : null,
+        chat:
+          threadRef && composer
+            ? `t3code://threads/${encodeURIComponent(threadRef.environmentId)}/${encodeURIComponent(threadRef.threadId)}`
+            : null,
+        links: threadRef ? (props.sandbox.includes("allow-popups") ? "file" : "render") : null,
         values: draft?.values,
         enabled: !!draft,
       });
