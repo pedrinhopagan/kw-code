@@ -18,7 +18,7 @@ import { ThreadDetailsCard } from "./ThreadDetailsCard";
 // #region kw:imports
 import { ThreadDetailsBranch } from "~/kw/branch-actions/ThreadDetailsBranch";
 import type { BranchAgentRequest } from "~/kw/branch-actions/ThreadDetailsBranch.logic";
-import { ThreadDetailsRunAppRow } from "~/kw/run-app/ThreadDetailsRunAppRow";
+import { ThreadDetailsRunApp } from "~/kw/run-app/ThreadDetailsRunApp";
 import { ThreadDetailsGoal } from "~/kw/thread-goal/ThreadDetailsGoal";
 import { ThreadDetailsDockSwitch } from "~/kw/sidebar-icon-dock/ThreadDetailsDockSwitch";
 // #endregion kw:imports
@@ -273,32 +273,19 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           ) : null,
           scripts:
             show.scripts && props.activeProjectScripts ? (
-              /* #region kw:run-app */
-              <>
-                <ThreadDetailsRunAppRow
-                  environmentId={props.environmentId}
-                  threadId={props.threadId}
-                  projectId={props.projectId}
-                  onRunApp={props.onRunApp}
-                  onOpenRunAppScenario={props.onOpenRunAppScenario}
-                />
-                {/* #endregion kw:run-app */}
-                <ProjectScriptsControl
-                  environmentId={props.environmentId}
-                  displayMode="panel"
-                  scripts={props.activeProjectScripts}
-                  fileScripts={t3File.scripts}
-                  onActionsMenuOpen={t3File.refresh}
-                  preferredScriptId={props.preferredScriptId}
-                  onRunScript={props.onRunProjectScript}
-                  onAddScript={props.onAddProjectScript}
-                  onUpdateScript={props.onUpdateProjectScript}
-                  onDeleteScript={props.onDeleteProjectScript}
-                />
-                {/* #region kw:run-app */}
-              </>
-            ) : /* #endregion kw:run-app */
-            null,
+              <ProjectScriptsControl
+                environmentId={props.environmentId}
+                displayMode="panel"
+                scripts={props.activeProjectScripts}
+                fileScripts={t3File.scripts}
+                onActionsMenuOpen={t3File.refresh}
+                preferredScriptId={props.preferredScriptId}
+                onRunScript={props.onRunProjectScript}
+                onAddScript={props.onAddProjectScript}
+                onUpdateScript={props.onUpdateProjectScript}
+                onDeleteScript={props.onDeleteProjectScript}
+              />
+            ) : null,
           branch:
             show.branch || show.pullRequests ? (
               <>
@@ -391,6 +378,18 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               />
             ) : null,
           // #endregion kw:branch-actions
+          // #region kw:run-app
+          runApp:
+            visible.runApp && props.onRunApp ? (
+              <ThreadDetailsRunApp
+                environmentId={props.environmentId}
+                threadId={props.threadId}
+                projectId={props.projectId}
+                onRunApp={props.onRunApp}
+                onOpenRunAppScenario={props.onOpenRunAppScenario}
+              />
+            ) : null,
+          // #endregion kw:run-app
           machineLoad: visible.machineLoad ? (
             <ThreadDetailsMachineLoad environmentId={props.environmentId} />
           ) : null,

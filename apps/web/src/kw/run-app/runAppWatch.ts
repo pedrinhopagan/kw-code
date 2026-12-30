@@ -9,6 +9,7 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { isLoopbackHost } from "@t3tools/shared/preview";
+import { useSyncExternalStore } from "react";
 
 import {
   resolveExternalServerUrl,
@@ -25,14 +26,72 @@ import { previewEnvironment } from "~/state/preview";
 import { terminalEnvironment } from "~/state/terminal";
 import {
   extractPortFromUrl,
+  extractTerminalCrashExcerpt,
   mergeServerUrlWithPath,
   parseRunAppTerminalMarkers,
   pickBestLiveServer,
+  type RunAppErrorInfo,
   type RunAppTerminalMeta,
 } from "./runApp.logic";
 
+export type RunAppThreadState =
+  | { readonly status: "idle" }
+  | {
+      readonly status: "running";
+      readonly terminalId: string;
+      readonly step: string;
+    }
+  | {
+      readonly status: "ready";
+      readonly terminalId: string | null;
+      readonly url: string;
+      readonly login?: string;
+      readonly summary?: string;
+    }
+  | {
+      readonly status: "error";
+      readonly terminalId: string | null;
+      readonly error: RunAppErrorInfo;
+    };
+
+const IDLE_STATE: RunAppThreadState = { status: "idle" };
+
 const rememberedRouteByThread = new Map<string, string>();
 const activeRunTerminalByThread = new Map<string, string>();
+const stateByThread = new Map<string, RunAppThreadState>();
+const stateListeners = new Set<() => void>();
+
+function notifyStateChange() {
+  for (const listener of stateListeners) listener();
+}
+
+function subscribeState(listener: () => void): () => void {
+  stateListeners.add(listener);
+  return () => {
+    stateListeners.delete(listener);
+  };
+}
+
+export function setRunAppThreadState(threadRef: ScopedThreadRef, next: RunAppThreadState): void {
+  stateByThread.set(scopedThreadKey(threadRef), next);
+  notifyStateChange();
+}
+
+export function clearRunAppThreadState(threadRef: ScopedThreadRef): void {
+  const key = scopedThreadKey(threadRef);
+  if (!stateByThread.has(key)) return;
+  stateByThread.delete(key);
+  notifyStateChange();
+}
+
+export function useRunAppThreadState(threadRef: ScopedThreadRef | null): RunAppThreadState {
+  const key = threadRef ? scopedThreadKey(threadRef) : null;
+  return useSyncExternalStore(
+    subscribeState,
+    () => (key ? (stateByThread.get(key) ?? IDLE_STATE) : IDLE_STATE),
+    () => IDLE_STATE,
+  );
+}
 
 export function getRememberedRunRoute(threadRef: ScopedThreadRef): string | null {
   return rememberedRouteByThread.get(scopedThreadKey(threadRef)) ?? null;
@@ -140,22 +199,39 @@ function buildReadyDescription(meta: RunAppTerminalMeta | null): string | undefi
   return parts.length > 0 ? parts.join(" · ") : undefined;
 }
 
+function buildToastErrorDescription(error: RunAppErrorInfo): string | undefined {
+  if (error.attempts.length > 0) {
+    return error.attempts.slice(-2).join("\n");
+  }
+  if (error.detail) {
+    return error.detail.split("\n").slice(-3).join("\n");
+  }
+  return undefined;
+}
+
 export function watchRunAppTerminal(input: {
   readonly threadRef: ScopedThreadRef;
   readonly terminalId: string;
   readonly fallbackPath: string | null;
   readonly messages: MessageResolver;
+  readonly initialStep: string;
   readonly onSettled?: () => void;
 }): () => void {
-  const { threadRef, terminalId, fallbackPath, messages, onSettled } = input;
+  const { threadRef, terminalId, fallbackPath, messages, initialStep, onSettled } = input;
   const { environmentId, threadId } = threadRef;
   const threadKey = scopedThreadKey(threadRef);
   activeRunTerminalByThread.set(threadKey, terminalId);
+  setRunAppThreadState(threadRef, {
+    status: "running",
+    terminalId,
+    step: initialStep,
+  });
 
   const stops: Array<() => void> = [];
   let opened = false;
   let stopped = false;
   let latestMeta: RunAppTerminalMeta | null = null;
+  let latestStep = initialStep;
   let outputCursor: TerminalOutputCursor = INITIAL_TERMINAL_OUTPUT_CURSOR;
   let outputAccumulator = "";
   let pendingPortTimer: number | null = null;
@@ -174,11 +250,37 @@ export function watchRunAppTerminal(input: {
     onSettled?.();
   };
 
+  const failWith = (rawError: RunAppErrorInfo) => {
+    if (opened || stopped) return;
+    const error: RunAppErrorInfo = rawError.headline
+      ? rawError
+      : { ...rawError, headline: messages(msg`Falha ao preparar o ambiente`) };
+    cleanup();
+    setRunAppThreadState(threadRef, {
+      status: "error",
+      terminalId,
+      error,
+    });
+    const description = buildToastErrorDescription(error);
+    toastManager.add({
+      type: "error",
+      title: error.headline,
+      ...(description ? { description } : {}),
+    });
+  };
+
   const openOnce = (url: string) => {
     if (opened || stopped) return;
     opened = true;
     rememberRunRoute(threadRef, url);
     cleanup();
+    setRunAppThreadState(threadRef, {
+      status: "ready",
+      terminalId,
+      url,
+      ...(latestMeta?.login ? { login: latestMeta.login } : {}),
+      ...(latestMeta?.summary ? { summary: latestMeta.summary } : {}),
+    });
     const description = buildReadyDescription(latestMeta);
     void openUrlInSystemBrowser({ environmentId, url, messages }).then((ok) => {
       if (!ok) return;
@@ -241,6 +343,14 @@ export function watchRunAppTerminal(input: {
           outputAccumulator = outputAccumulator.slice(-32_768);
         }
         const markers = parseRunAppTerminalMarkers(outputAccumulator);
+        if (markers.step && markers.step !== latestStep) {
+          latestStep = markers.step;
+          setRunAppThreadState(threadRef, {
+            status: "running",
+            terminalId,
+            step: latestStep,
+          });
+        }
         if (markers.meta) {
           latestMeta = markers.meta;
           schedulePortCheck();
@@ -250,13 +360,7 @@ export function watchRunAppTerminal(input: {
           return;
         }
         if (markers.error && !opened) {
-          const message = markers.error;
-          cleanup();
-          toastManager.add({
-            type: "error",
-            title: messages(msg`Falha ao preparar o ambiente`),
-            description: message,
-          });
+          failWith(markers.error);
         }
       },
       { immediate: true },
@@ -286,22 +390,47 @@ export function watchRunAppTerminal(input: {
           cleanup();
           return;
         }
+        const markers = parseRunAppTerminalMarkers(outputAccumulator);
+        if (markers.error) {
+          failWith(markers.error);
+          return;
+        }
         if (summary.status === "exited" && summary.exitCode === 0 && latestMeta?.url) {
           openOnce(latestMeta.url);
           return;
         }
-        cleanup();
-        toastManager.add({
-          type: "error",
-          title: messages(msg`O terminal do app encerrou antes de abrir`),
-          description: messages(msg`Veja o terminal da thread para conferir o log.`),
+        const excerpt = extractTerminalCrashExcerpt(outputAccumulator);
+        const exitDetail =
+          summary.exitCode !== null && summary.exitCode !== undefined
+            ? `Código de saída ${summary.exitCode}`
+            : "";
+        failWith({
+          kind: "runtime",
+          headline: latestMeta?.command
+            ? messages(msg`O servidor do app encerrou com erro`)
+            : messages(msg`O terminal do app encerrou antes de abrir`),
+          detail:
+            excerpt || exitDetail || messages(msg`Veja o terminal da thread para o log completo.`),
+          attempts: [],
         });
       },
       { immediate: true },
     ),
   );
 
-  const safetyTimer = window.setTimeout(cleanup, 180_000);
+  const safetyTimer = window.setTimeout(() => {
+    if (opened || stopped) return;
+    failWith({
+      kind: "runtime",
+      headline: messages(msg`Tempo esgotado ao subir o ambiente`),
+      detail:
+        extractTerminalCrashExcerpt(outputAccumulator) ||
+        messages(
+          msg`O processo passou de 3 minutos sem responder em uma porta local. Confira o terminal.`,
+        ),
+      attempts: [],
+    });
+  }, 180_000);
   stops.push(() => window.clearTimeout(safetyTimer));
 
   return cleanup;

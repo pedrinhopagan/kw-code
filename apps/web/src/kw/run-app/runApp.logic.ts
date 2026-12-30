@@ -15,10 +15,20 @@ export interface RunAppTerminalMeta {
   readonly command?: string;
 }
 
+export type RunAppErrorKind = "limit" | "auth" | "manifest" | "config" | "runtime";
+
+export interface RunAppErrorInfo {
+  readonly kind: RunAppErrorKind;
+  readonly headline: string;
+  readonly detail: string;
+  readonly attempts: ReadonlyArray<string>;
+}
+
 export interface RunAppTerminalMarkers {
   readonly meta: RunAppTerminalMeta | null;
   readonly readyUrl: string | null;
-  readonly error: string | null;
+  readonly step: string | null;
+  readonly error: RunAppErrorInfo | null;
 }
 
 export interface ThreadRunContext {
@@ -52,10 +62,12 @@ const RELEVANT_OUTPUT_LINE_RE =
 
 const LOCAL_URL_RE = /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0):\d+(?:\/[^\s)\]"'`<>]*)?/gi;
 
-const ANSI_RE = /\x1b(?:\[[0-9;?]*[A-Za-z]|\][^\x07\x1b]*(?:\x07|\x1b\\))/g;
+const ANSI_RE = /\x1b(?:\[[0-9;?]*[A-Za-z]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[=>])/g;
 
 const META_MARKER_RE = /T3_RUN_APP_META:([A-Za-z0-9+/=_-]+)/g;
+const STEP_MARKER_RE = /T3_RUN_APP_STEP:([A-Za-z0-9+/=_-]+)/g;
 const UP_MARKER_RE = /T3_RUN_APP_UP:(\S+)/g;
+const ERR_JSON_MARKER_RE = /T3_RUN_APP_ERR_JSON:([A-Za-z0-9+/=_-]+)/g;
 const ERR_MARKER_RE = /T3_RUN_APP_ERR:([^\r\n]+)/g;
 
 export function isRunAppTerminal(terminalId: string): boolean {
@@ -217,13 +229,13 @@ export function extractThreadRunContext(input: {
 
   if (pickedUsers.length > 0) {
     sections.push(
-      `## Pedidos do usuário nesta thread\n${pickedUsers.map((msg) => `- ${trimMiddle(msg, 600)}`).join("\n")}`,
+      `## Pedidos do usuário nesta thread\n${pickedUsers.map((entry) => `- ${trimMiddle(entry, 600)}`).join("\n")}`,
     );
   }
 
   if (pickedAssistants.length > 0) {
     sections.push(
-      `## Últimas entregas do agente principal\n${pickedAssistants.map((msg) => `- ${trimMiddle(msg, 900)}`).join("\n")}`,
+      `## Últimas entregas do agente principal\n${pickedAssistants.map((entry) => `- ${trimMiddle(entry, 900)}`).join("\n")}`,
     );
   }
 
@@ -277,6 +289,16 @@ function decodeBase64Utf8(encoded: string): string | null {
   }
 }
 
+function isErrorKind(value: unknown): value is RunAppErrorKind {
+  return (
+    value === "limit" ||
+    value === "auth" ||
+    value === "manifest" ||
+    value === "config" ||
+    value === "runtime"
+  );
+}
+
 export function parseRunAppTerminalMarkers(rawOutput: string): RunAppTerminalMarkers {
   const clean = rawOutput.replace(ANSI_RE, "");
   let meta: RunAppTerminalMeta | null = null;
@@ -309,17 +331,88 @@ export function parseRunAppTerminalMarkers(rawOutput: string): RunAppTerminalMar
     }
   }
 
+  let step: string | null = null;
+  for (const match of clean.matchAll(STEP_MARKER_RE)) {
+    const payload = match[1];
+    if (!payload) continue;
+    const decoded = decodeBase64Utf8(payload);
+    if (!decoded) continue;
+    try {
+      const parsed = JSON.parse(decoded) as Record<string, unknown> | null;
+      if (typeof parsed?.text === "string" && parsed.text.trim()) {
+        step = parsed.text.trim();
+      }
+    } catch {
+      continue;
+    }
+  }
+
   let readyUrl: string | null = null;
   for (const match of clean.matchAll(UP_MARKER_RE)) {
     if (match[1]) readyUrl = match[1].trim();
   }
 
-  let error: string | null = null;
-  for (const match of clean.matchAll(ERR_MARKER_RE)) {
-    if (match[1]) error = match[1].trim();
+  let error: RunAppErrorInfo | null = null;
+  for (const match of clean.matchAll(ERR_JSON_MARKER_RE)) {
+    const payload = match[1];
+    if (!payload) continue;
+    const decoded = decodeBase64Utf8(payload);
+    if (!decoded) continue;
+    try {
+      const parsed = JSON.parse(decoded) as Record<string, unknown> | null;
+      if (typeof parsed !== "object" || parsed === null) continue;
+      const headline = typeof parsed.headline === "string" ? parsed.headline.trim() : "";
+      const detail = typeof parsed.detail === "string" ? parsed.detail.trim() : "";
+      const attempts = Array.isArray(parsed.attempts)
+        ? parsed.attempts
+            .filter((entry): entry is string => typeof entry === "string" && entry.trim() !== "")
+            .map((entry) => entry.trim())
+        : [];
+      if (headline || detail) {
+        error = {
+          kind: isErrorKind(parsed.kind) ? parsed.kind : "runtime",
+          headline,
+          detail,
+          attempts,
+        };
+      }
+    } catch {
+      continue;
+    }
   }
 
-  return { meta, readyUrl, error };
+  if (error === null) {
+    for (const match of clean.matchAll(ERR_MARKER_RE)) {
+      if (match[1]) {
+        const text = match[1].trim();
+        error = {
+          kind: "runtime",
+          headline: "",
+          detail: text,
+          attempts: [],
+        };
+      }
+    }
+  }
+
+  return { meta, readyUrl, step, error };
+}
+
+export function extractTerminalCrashExcerpt(rawOutput: string): string {
+  const clean = rawOutput.replace(ANSI_RE, "").replace(/\r/g, "");
+  const lines = clean
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(
+      (line) =>
+        line.length > 0 &&
+        !line.startsWith("T3_RUN_APP_") &&
+        !line.startsWith("sh -c 'f=$(mktemp)") &&
+        !line.startsWith("❯") &&
+        !/^[─━]+$/.test(line),
+    );
+  if (lines.length === 0) return "";
+  return trimMiddle(lines.slice(-10).join("\n"), 800);
 }
 
 export function mergeServerUrlWithPath(

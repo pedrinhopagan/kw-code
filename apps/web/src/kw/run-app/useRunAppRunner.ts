@@ -201,6 +201,7 @@ export function useRunAppRunner(input: RunAppRunnerInput) {
       terminalId,
       fallbackPath,
       messages,
+      initialStep: gt`Iniciando preparação do ambiente…`,
     });
   };
 

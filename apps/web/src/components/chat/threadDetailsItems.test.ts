@@ -67,6 +67,9 @@ describe("thread details items", () => {
       // #region kw:branch-actions
       "branchSync",
       // #endregion kw:branch-actions
+      // #region kw:run-app
+      "runApp",
+      // #endregion kw:run-app
       "machineLoad",
       "environment",
       "workspace",
@@ -89,7 +92,9 @@ describe("thread details items", () => {
       moveThreadDetailsBlock(
         resolveThreadDetailsOrder({ threadDetailsOrder: moved }),
         "machineLoad",
-        "branchSync",
+        // #region kw:run-app
+        "runApp",
+        // #endregion kw:run-app
       ),
     ).toEqual([]);
     expect(moveThreadDetailsBlock(order, "threadGoal", "projectPin").slice(0, 2)).toEqual([

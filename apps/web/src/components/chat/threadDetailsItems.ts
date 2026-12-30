@@ -39,6 +39,9 @@ export const THREAD_DETAILS_ITEMS = [
   // #region kw:branch-actions
   { id: "branchSync", label: msg("Branch e base"), defaultVisible: true },
   // #endregion kw:branch-actions
+  // #region kw:run-app
+  { id: "runApp", label: msg("Ambiente (Alt+R)"), defaultVisible: true },
+  // #endregion kw:run-app
   {
     id: "machineLoad",
     label: msg({ context: "thread details item: CPU, memory and disk use" })`Machine load`,
@@ -122,6 +125,9 @@ export const THREAD_DETAILS_BLOCKS = [
   // #region kw:branch-actions
   { id: "branchSync", group: null, label: msg("Branch e base") },
   // #endregion kw:branch-actions
+  // #region kw:run-app
+  { id: "runApp", group: null, label: msg("Ambiente (Alt+R)") },
+  // #endregion kw:run-app
   {
     id: "machineLoad",
     group: null,

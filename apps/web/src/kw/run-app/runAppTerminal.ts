@@ -44,16 +44,51 @@ read_chunks() {
     i=$((i + 1))
   done
 }
-emit_meta() {
-  python3 - "$1" <<'PY'
+emit_b64() {
+  tag=$1
+  payload=$2
+  python3 - "$tag" "$payload" <<'PY'
 import base64, sys
-raw = sys.argv[1].encode("utf-8")
-print("T3_RUN_APP_META:" + base64.b64encode(raw).decode("ascii"), flush=True)
+raw = sys.argv[2].encode("utf-8")
+print(sys.argv[1] + ":" + base64.b64encode(raw).decode("ascii"), flush=True)
 PY
 }
-emit_err() {
-  printf '\n\033[31m✖ %s\033[0m\n' "$1"
-  printf 'T3_RUN_APP_ERR:%s\n' "$1"
+emit_meta() {
+  emit_b64 "T3_RUN_APP_META" "$1"
+}
+emit_step() {
+  step_json=$(python3 - "$1" <<'PY'
+import json, sys
+print(json.dumps({"text": sys.argv[1]}, ensure_ascii=False))
+PY
+)
+  emit_b64 "T3_RUN_APP_STEP" "$step_json"
+}
+emit_err_json() {
+  kind=$1
+  headline=$2
+  detail=$3
+  attempts_file=$4
+  err_json=$(python3 - "$kind" "$headline" "$detail" "$attempts_file" <<'PY'
+import json, sys
+kind, headline, detail, af = sys.argv[1:5]
+attempts = []
+if af:
+    try:
+        for ln in open(af, encoding="utf-8", errors="replace"):
+            ln = ln.strip()
+            if ln:
+                attempts.append(ln)
+    except OSError:
+        pass
+print(json.dumps({"kind": kind, "headline": headline, "detail": detail[:900], "attempts": attempts}, ensure_ascii=False))
+PY
+)
+  printf '\n\033[31m✖ %s\033[0m\n' "$headline"
+  if [ -n "$detail" ]; then
+    printf '\033[2m%s\033[0m\n' "$detail"
+  fi
+  emit_b64 "T3_RUN_APP_ERR_JSON" "$err_json"
   cleanup_self
   exit 1
 }
@@ -85,6 +120,7 @@ simple_name=$T3_RUN_APP_SIMPLE_NAME
 [ -n "$simple_name" ] || simple_name=app
 if is_simple_project; then
   printf '\033[36m▶ Rodando "%s"\033[0m \033[2m(%s)\033[0m\n' "$simple_name" "$T3_RUN_APP_SIMPLE_CMD"
+  emit_step "Rodando $simple_name direto no terminal…"
   meta_json=$(python3 - "$T3_RUN_APP_SIMPLE_PATH" "$simple_name" <<'PY'
 import json, sys
 print(json.dumps({"mode": "simple", "path": sys.argv[1], "summary": f"Rodando {sys.argv[2]} direto no terminal"}, ensure_ascii=False))
@@ -100,6 +136,7 @@ cand_count=$T3_RUN_APP_CAND_COUNT
 if [ "$cand_count" -eq 0 ]; then
   if [ -n "$T3_RUN_APP_SIMPLE_CMD" ]; then
     printf '\033[33m! Nenhum modelo Claude/Codex ativo; rodando "%s" direto.\033[0m\n' "$simple_name"
+    emit_step "Rodando $simple_name direto no terminal…"
     meta_json=$(python3 - "$T3_RUN_APP_SIMPLE_PATH" "$simple_name" <<'PY'
 import json, sys
 print(json.dumps({"mode": "simple", "path": sys.argv[1], "summary": f"Rodando {sys.argv[2]} direto no terminal"}, ensure_ascii=False))
@@ -109,12 +146,13 @@ PY
     cleanup_self
     exec sh -c "$T3_RUN_APP_SIMPLE_CMD"
   fi
-  emit_err "Nenhuma conta Claude ou Codex ativa para o agente de ambiente; escolha no painel."
+  emit_err_json "config" "Nenhuma conta Claude ou Codex ativa" "Selecione uma conta Claude ou Codex no seletor de modelo da seção Ambiente." ""
 fi
 
 work=$(mktemp -d)
 manifest="$work/launch.json"
 log="$work/agent.log"
+attempts="$work/attempts.txt"
 export T3_RUN_APP_MANIFEST="$manifest"
 cleanup_work() { rm -rf "$work" 2>/dev/null || true; }
 
@@ -201,36 +239,79 @@ sys.exit(1)
 PY
 }
 
-extract_error_reason() {
-  python3 - "$log" "$work/reply.txt" <<'PY'
-import re, sys
-lines = []
-for p in sys.argv[1:]:
-    try:
-        lines.extend(open(p, encoding="utf-8", errors="replace").read().splitlines())
-    except OSError:
-        pass
-pat = re.compile(r"(?:ERROR:|Error:|hit your .*limit|usage limit|rate limit|quota|too many requests|429|not logged in|unauthorized|authentication)", re.I)
-for ln in reversed(lines):
-    s = ln.strip()
-    if s and pat.search(s):
-        print(s[:180])
-        sys.exit(0)
-for ln in reversed(lines):
-    s = ln.strip()
-    if s and not s.startswith("---"):
-        print(s[:180])
-        sys.exit(0)
-print("O agente de ambiente não conseguiu gerar o manifesto de inicialização.")
-PY
-}
+diagnose_failure() {
+  python3 - "$log" "$work/reply.txt" "$1" "$2" <<'PY'
+import re, shlex, sys
+log_p, rep_p, label, exit_code = sys.argv[1:5]
+ansi = re.compile(r"\x1b(?:\[[0-9;?]*[A-Za-z]|\][^\x07\x1b]*(?:\x07|\x1b\\))")
 
-is_retryable_limit() {
-  grep -qiE "hit your .*limit|usage limit|rate limit|quota|too many requests|429|overloaded|not logged in|unauthorized|authentication" "$log" "$work/reply.txt" 2>/dev/null
+def clean_lines(path):
+    try:
+        raw = open(path, encoding="utf-8", errors="replace").read()
+    except OSError:
+        return []
+    out = []
+    skip = False
+    for ln in ansi.sub("", raw).splitlines():
+        s = ln.strip()
+        if not s:
+            continue
+        if s.startswith("## Conversa") or s.startswith("### Portas TCP") or s.startswith("### Resumo do AGENTS.md") or s.startswith("Você é um agente dedicado"):
+            skip = True
+            continue
+        if skip and (s.startswith("ERROR:") or s.startswith("Error:") or "limit" in s.lower() or "failed" in s.lower() or "unauthorized" in s.lower()):
+            skip = False
+        if not skip:
+            out.append(s)
+    return out
+
+lines = clean_lines(log_p) + clean_lines(rep_p)
+full = "\n".join(lines)
+
+limit_re = re.compile(r"(hit your .*limit|usage limit|rate limit|quota|too many requests|429|overloaded|resets )", re.I)
+auth_re = re.compile(r"(not logged in|unauthorized|authentication|invalid api key|expired token|please login)", re.I)
+err_re = re.compile(r"(?:^ERROR:|^Error:|failed|exception|command not found|no such file|permission denied|EACCES|ENOENT|timeout)", re.I)
+
+kind = "manifest"
+headline = f"Falha ao preparar o ambiente ({label})"
+if limit_re.search(full):
+    kind = "limit"
+    headline = f"Limite de uso atingido em {label}"
+elif auth_re.search(full):
+    kind = "auth"
+    headline = f"Conta {label} sem autenticação ativa"
+elif exit_code != "0":
+    kind = "runtime"
+    headline = f"O agente {label} encerrou com erro (código {exit_code})"
+
+key_lines = []
+for ln in lines:
+    if limit_re.search(ln) or auth_re.search(ln) or err_re.search(ln):
+        if ln not in key_lines:
+            key_lines.append(ln)
+
+if key_lines:
+    short = key_lines[-1][:200]
+    detail = "\n".join(key_lines[-6:])[:800]
+elif lines:
+    short = lines[-1][:200]
+    detail = "\n".join(lines[-8:])[:800]
+else:
+    short = f"Processo saiu com código {exit_code} sem detalhes no log."
+    detail = short
+
+print(f"DIAG_KIND={shlex.quote(kind)}")
+print(f"DIAG_HEADLINE={shlex.quote(headline)}")
+print(f"DIAG_SHORT={shlex.quote(short)}")
+print(f"DIAG_DETAIL={shlex.quote(detail)}")
+PY
 }
 
 agent_ok=0
 ci=0
+last_kind="manifest"
+last_headline="Falha ao preparar o ambiente"
+last_detail=""
 while [ "$ci" -lt "$cand_count" ]; do
   eval "driver=\$T3_RUN_APP_CAND_"$ci"_DRIVER"
   eval "model=\$T3_RUN_APP_CAND_"$ci"_MODEL"
@@ -243,26 +324,24 @@ while [ "$ci" -lt "$cand_count" ]; do
 
   if [ "$ci" -eq 0 ]; then
     printf '\033[36m◆ Preparando ambiente e banco desta conversa\033[0m \033[2m(%s · %s)\033[0m\n' "$label" "$model"
+    emit_step "Preparando com $label ($model)…"
     if [ -n "$T3_RUN_APP_SCENARIO" ]; then
       printf '\033[2m  Cenário: %s\033[0m\n' "$T3_RUN_APP_SCENARIO"
     fi
   else
     printf '\033[33m↻ Tentando alternativa:\033[0m \033[2m%s · %s\033[0m\n' "$label" "$model"
+    emit_step "Tentando alternativa: $label ($model)…"
   fi
 
-  run_status=1
+  run_status=0
   if [ "$driver" = codex ]; then
     bin=$binary
     [ -n "$bin" ] || bin=codex
-    if (if [ -n "$home" ]; then export CODEX_HOME="$home"; fi; "$bin" exec --ephemeral --ignore-user-config -s danger-full-access -c service_tier=default -c model_reasoning_effort="$effort" -m "$model" -o "$work/reply.txt" - < "$work/prompt.md" > "$log" 2>&1); then
-      run_status=0
-    fi
+    (if [ -n "$home" ]; then export CODEX_HOME="$home"; fi; "$bin" exec --ephemeral --ignore-user-config -s danger-full-access -c service_tier=default -c model_reasoning_effort="$effort" -m "$model" -o "$work/reply.txt" - < "$work/prompt.md" > "$log" 2>&1) || run_status=$?
   else
     bin=$binary
     [ -n "$bin" ] || bin=claude
-    if (if [ -n "$home" ]; then export CLAUDE_CONFIG_DIR="$home"; fi; "$bin" -p --no-session-persistence --strict-mcp-config --setting-sources project --dangerously-skip-permissions --effort "$effort" --model "$model" < "$work/prompt.md" > "$work/reply.txt" 2> "$log"); then
-      run_status=0
-    fi
+    (if [ -n "$home" ]; then export CLAUDE_CONFIG_DIR="$home"; fi; "$bin" -p --no-session-persistence --strict-mcp-config --setting-sources project --dangerously-skip-permissions --effort "$effort" --model "$model" < "$work/prompt.md" > "$work/reply.txt" 2> "$log") || run_status=$?
   fi
 
   if [ "$run_status" -eq 0 ]; then
@@ -272,10 +351,15 @@ while [ "$ci" -lt "$cand_count" ]; do
     fi
   fi
 
+  eval "$(diagnose_failure "$label" "$run_status")"
+  last_kind="$DIAG_KIND"
+  last_headline="$DIAG_HEADLINE"
+  last_detail="$DIAG_DETAIL"
+  printf '%s (%s): %s\n' "$label" "$model" "$DIAG_SHORT" >> "$attempts"
+
   next_ci=$((ci + 1))
-  if [ "$next_ci" -lt "$cand_count" ] && is_retryable_limit; then
-    reason=$(extract_error_reason)
-    printf '\033[33m! %s indisponível (%s)\033[0m\n' "$label" "$reason"
+  if [ "$next_ci" -lt "$cand_count" ] && { [ "$DIAG_KIND" = "limit" ] || [ "$DIAG_KIND" = "auth" ]; }; then
+    printf '\033[33m! %s indisponível: %s\033[0m\n' "$label" "$DIAG_SHORT"
     ci=$next_ci
     continue
   fi
@@ -283,15 +367,19 @@ while [ "$ci" -lt "$cand_count" ]; do
 done
 
 if [ "$agent_ok" != 1 ] || [ ! -s "$manifest" ]; then
-  reason=$(extract_error_reason)
   printf '\n\033[2m--- log do agente ---\033[0m\n'
-  tail -n 35 "$log" 2>/dev/null || true
+  tail -n 30 "$log" 2>/dev/null || true
   if [ -s "$work/reply.txt" ]; then
     printf '\n\033[2m--- resposta ---\033[0m\n'
     tail -n 20 "$work/reply.txt" 2>/dev/null || true
   fi
+  if [ "$ci" -gt 0 ] && [ "$last_kind" = "limit" ]; then
+    last_headline="Limite de uso atingido nas contas tentadas"
+  fi
+  attempts_copy=$(mktemp)
+  cp "$attempts" "$attempts_copy" 2>/dev/null || true
   cleanup_work
-  emit_err "$reason"
+  emit_err_json "$last_kind" "$last_headline" "$last_detail" "$attempts_copy"
 fi
 
 eval "$(python3 - "$manifest" <<'PY'
@@ -323,7 +411,7 @@ PY
 
 if [ -n "$PARSE_ERR" ]; then
   cleanup_work
-  emit_err "Manifesto inválido do agente: $PARSE_ERR"
+  emit_err_json "manifest" "Manifesto inválido retornado pelo agente" "$PARSE_ERR" ""
 fi
 
 printf '\n\033[32m✓ Ambiente pronto\033[0m\n'
@@ -362,12 +450,14 @@ PY
 
 if [ -z "$LAUNCH_CMD" ]; then
   if [ -n "$LAUNCH_URL" ]; then
+    emit_step "Verificando $LAUNCH_URL…"
     probe_url "$LAUNCH_URL" 10 || printf 'T3_RUN_APP_UP:%s\n' "$LAUNCH_URL"
   fi
   cleanup_self
   exit 0
 fi
 
+emit_step "Iniciando servidor do app…"
 if [ -n "$LAUNCH_URL" ]; then
   (probe_url "$LAUNCH_URL" 60) &
 fi

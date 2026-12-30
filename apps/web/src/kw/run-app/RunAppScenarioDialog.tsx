@@ -66,13 +66,15 @@ export function RunAppScenarioDialog(props: {
           </form>
         </DialogPanel>
         <DialogFooter variant="bare">
-          <RunAppModelPicker
-            environmentId={props.environmentId}
-            projectId={props.projectId}
-            choice={modelChoice}
-            onChange={setModelChoice}
-            showLabel
-          />
+          <div className="mr-auto flex items-center">
+            <RunAppModelPicker
+              environmentId={props.environmentId}
+              projectId={props.projectId}
+              choice={modelChoice}
+              onChange={setModelChoice}
+              variant="pill"
+            />
+          </div>
           <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
             {gt`Cancelar`}
           </Button>

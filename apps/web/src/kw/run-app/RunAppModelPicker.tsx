@@ -9,6 +9,7 @@ import { providerInstanceEntriesFor } from "~/providerInstances";
 import { useServerConfigs } from "~/state/entities";
 import { useEnvironmentProvidersIgnoringCheckedAt } from "~/state/environments";
 import {
+  isRunAppEntryExhausted,
   resolveEffectiveRunAppModelChoice,
   supportsRunAppAgent,
   type RunAppModelChoice,
@@ -19,7 +20,7 @@ export function RunAppModelPicker(props: {
   readonly projectId: ProjectId | null;
   readonly choice: RunAppModelChoice | null;
   readonly onChange: (choice: RunAppModelChoice) => void;
-  readonly showLabel?: boolean;
+  readonly variant?: "pill" | "icon";
 }) {
   const gt = useGT();
   const settings = useEnvironmentSettings(props.environmentId);
@@ -33,10 +34,13 @@ export function RunAppModelPicker(props: {
         );
   const effective = resolveEffectiveRunAppModelChoice(props.choice, entries);
   if (effective === null || entries.length === 0) return null;
+  const activeEntry = entries.find((entry) => entry.instanceId === effective.instanceId);
+  const exhausted = activeEntry ? isRunAppEntryExhausted(activeEntry) : false;
   const providerSnapshots = entries.map((entry) => entry.snapshot);
   const label = gt`Agente de ambiente`;
+  const variant = props.variant ?? "pill";
 
-  const picker = (
+  return (
     <ProviderModelPicker
       environmentId={props.environmentId}
       activeInstanceId={effective.instanceId}
@@ -51,9 +55,17 @@ export function RunAppModelPicker(props: {
       )}
       size="xs"
       popupAlign="end"
-      triggerClassName="size-6 shrink-0 p-0 [&>span:last-child]:hidden"
-      triggerDetail={label}
-      triggerIcon={<DatabaseIcon className="size-3.5" aria-hidden />}
+      triggerClassName={
+        variant === "icon"
+          ? "size-6 shrink-0 p-0 [&>span:last-child]:hidden"
+          : "h-6 max-w-44 min-w-0 px-1.5 text-2xs"
+      }
+      triggerDetail={
+        exhausted ? gt`Conta sem cota no momento; o Alt+R tenta outra conta automaticamente` : label
+      }
+      {...(variant === "icon"
+        ? { triggerIcon: <DatabaseIcon className="size-3.5" aria-hidden /> }
+        : {})}
       popupHeader={
         <div className="flex items-center gap-2 border-b border-border/70 px-3 py-2">
           <DatabaseIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
@@ -65,14 +77,5 @@ export function RunAppModelPicker(props: {
       }
       onInstanceModelChange={(instanceId, model) => props.onChange({ instanceId, model })}
     />
-  );
-
-  if (!props.showLabel) return picker;
-
-  return (
-    <div className="mr-auto flex items-center gap-1.5 text-xs text-muted-foreground">
-      {picker}
-      <span>{effective.model}</span>
-    </div>
   );
 }
