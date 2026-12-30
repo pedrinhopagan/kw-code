@@ -56,7 +56,9 @@ function clusterMembersByProject(input: {
   for (const thread of input.list) {
     if (input.isOutlined(threadKeyOf(thread))) continue;
     const project = input.projectOf(thread);
-    members.set(project, [...(members.get(project) ?? []), thread]);
+    const group = members.get(project);
+    if (group) group.push(thread);
+    else members.set(project, [thread]);
   }
   return members;
 }

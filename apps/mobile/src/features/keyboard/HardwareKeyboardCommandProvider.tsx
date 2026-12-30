@@ -76,7 +76,6 @@ export function HardwareKeyboardCommandProvider({
   const [picker] = useState(createThreadPicker);
   const selection = useAtomValue(threadPickerAtom);
   const pickerTop = useBarInset();
-  const pickerOpen = selection !== null;
   // #endregion kw:ctrl-thread-picker
   const activeThreadRef = useMemo(() => parseActiveThreadPath(pathname), [pathname]);
   // Quiet, so a streaming thread does not rebuild the copy target, `onCommand` and the palette.
@@ -151,10 +150,7 @@ export function HardwareKeyboardCommandProvider({
       !paletteOpen &&
       (pathname === "/" || (pathname.startsWith("/threads/") && pathname.split("/").length === 4))
     ) {
-      commands.add("pickerHold");
-      if (pickerOpen) {
-        for (const key of THREAD_PICKER_KEYS) commands.add(key);
-      }
+      for (const key of THREAD_PICKER_KEYS) commands.add(key);
     }
     // #endregion kw:ctrl-thread-picker
     if (pathname !== "/" || navigation.canGoBack()) commands.add("back");
@@ -167,7 +163,7 @@ export function HardwareKeyboardCommandProvider({
     }
     return [...commands];
     // #region kw:ctrl-thread-picker
-  }, [activeThreadRef, pathname, registeredCommands, navigation, paletteOpen, pickerOpen]);
+  }, [activeThreadRef, pathname, registeredCommands, navigation, paletteOpen]);
   // #endregion kw:ctrl-thread-picker
 
   const onCommand = useCallback(

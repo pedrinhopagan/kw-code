@@ -64,9 +64,11 @@ class T3KeyboardCommandsView(
   }
 
   // #region kw:ctrl-thread-picker
+  private var pickerReadyAt: Long? = null
   private var pickingThread = false
 
   private fun endThreadPicker(commit: Boolean) {
+    pickerReadyAt = null
     if (!pickingThread) return
     pickingThread = false
     val command = if (commit) "pickerRelease" else "pickerCancel"
@@ -77,15 +79,23 @@ class T3KeyboardCommandsView(
     val ctrl = event.keyCode == KeyEvent.KEYCODE_CTRL_LEFT || event.keyCode == KeyEvent.KEYCODE_CTRL_RIGHT
     if (event.action == KeyEvent.ACTION_UP && ctrl) endThreadPicker(!event.isCanceled)
     if (event.action != KeyEvent.ACTION_DOWN) return false
-    if (ctrl && !event.isAltPressed && !event.isMetaPressed) {
-      if (!pickingThread && event.repeatCount == 0 && enabledCommands.contains("pickerHold")) {
-        pickingThread = true
-        val command = "pickerHold"
-        onCommand(mapOf("command" to command))
+    if (ctrl && !event.isAltPressed && !event.isMetaPressed && !event.isShiftPressed) {
+      if (!pickingThread && event.repeatCount == 0 && enabledCommands.contains("pickerEnter")) {
+        pickerReadyAt = event.eventTime + 350L
       }
       return false
     }
-    if (!pickingThread || event.keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || event.keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT) return false
+    if (!pickingThread) {
+      val readyAt = pickerReadyAt ?: return false
+      pickerReadyAt = null
+      if (event.keyCode != KeyEvent.KEYCODE_DPAD_LEFT || event.eventTime < readyAt ||
+        event.repeatCount != 0 || !event.isCtrlPressed || event.isShiftPressed ||
+        event.isAltPressed || event.isMetaPressed || !enabledCommands.contains("pickerEnter")) return false
+      pickingThread = true
+      onCommand(mapOf("command" to "pickerEnter"))
+      return true
+    }
+    if (event.keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || event.keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT) return false
     val command = when {
       !event.isCtrlPressed || event.isAltPressed || event.isMetaPressed -> null
       event.keyCode == KeyEvent.KEYCODE_DPAD_UP -> if (event.isShiftPressed) "pickerLeft" else "pickerUp"

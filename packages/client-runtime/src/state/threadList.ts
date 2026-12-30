@@ -8,7 +8,6 @@ import {
 } from "@t3tools/shared/paletteSearch";
 
 // #region kw:ctrl-thread-picker
-import { deadlineAfter, deadlineStore } from "../clock.ts";
 import * as Atom from "effect/reactivity/Atom";
 import * as DateTime from "effect/DateTime";
 // #endregion kw:ctrl-thread-picker
@@ -586,6 +585,7 @@ export * from "./threadListLayout.ts";
 
 // #region kw:ctrl-thread-picker
 export const THREAD_PICKER_KEYS = [
+  "pickerEnter",
   "pickerUp",
   "pickerDown",
   "pickerLeft",
@@ -593,10 +593,7 @@ export const THREAD_PICKER_KEYS = [
   "pickerCancel",
 ] as const;
 
-export type ThreadPickerCommand =
-  | "pickerHold"
-  | "pickerRelease"
-  | (typeof THREAD_PICKER_KEYS)[number];
+export type ThreadPickerCommand = "pickerRelease" | (typeof THREAD_PICKER_KEYS)[number];
 
 export function isThreadPickerCommand(command: string): command is ThreadPickerCommand {
   return command.startsWith("picker");
@@ -661,11 +658,8 @@ function pickerRows(lists: ThreadPickerLists) {
 export function createThreadPicker() {
   let rows: readonly ThreadPickerRow[] = [];
   let index = 0;
-  let stop: (() => void) | undefined;
 
   function cancel() {
-    stop?.();
-    stop = undefined;
     rows = [];
     index = 0;
   }
@@ -678,14 +672,10 @@ export function createThreadPicker() {
       show: (row: ThreadPickerRow | null) => void;
     },
   ) {
-    if (command === "pickerHold") {
-      if (!stop && rows.length === 0) {
-        stop = deadlineStore(deadlineAfter(350)).subscribe(() => {
-          stop?.();
-          stop = undefined;
-          rows = pickerRows(input.read());
-          if (rows[0]) input.show(rows[0]);
-        });
+    if (command === "pickerEnter") {
+      if (rows.length === 0) {
+        rows = pickerRows(input.read());
+        if (rows[0]) input.show(rows[0]);
       }
       return;
     }
@@ -748,7 +738,6 @@ export function createThreadPicker() {
     handle,
     handleMobile,
     cancel,
-    active: () => !!stop || rows.length > 0,
     isOpen: () => rows.length > 0,
   };
 }

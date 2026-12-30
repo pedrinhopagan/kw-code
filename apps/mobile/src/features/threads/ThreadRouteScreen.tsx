@@ -2,6 +2,7 @@
 import type { ComponentRef } from "react";
 import { BlurTargetView, BlurView } from "expo-blur";
 import { StyleSheet } from "react-native";
+import Animated, { FadeIn, FadeOut, ReduceMotion } from "react-native-reanimated";
 import { threadPickerAtom } from "@t3tools/client-runtime/state/thread-list";
 // #endregion kw:ctrl-thread-picker
 import * as Dialog from "../../components/ui/Dialog";
@@ -489,6 +490,11 @@ function ReopenedThreadClose(props: {
   return <OpeningThreadLoadingScreen />;
 }
 
+// #region kw:ctrl-thread-picker
+const pickerFadeIn = FadeIn.duration(150).reduceMotion(ReduceMotion.System);
+const pickerFadeOut = FadeOut.duration(120).reduceMotion(ReduceMotion.System);
+// #endregion kw:ctrl-thread-picker
+
 export function ThreadRouteScreen(props: ThreadRouteScreenProps) {
   // #region kw:ctrl-thread-picker
   const target = useRef<ComponentRef<typeof View>>(null);
@@ -513,14 +519,21 @@ export function ThreadRouteScreen(props: ThreadRouteScreenProps) {
         {content}
       </BlurTargetView>
       {picking && (
-        <BlurView
+        <Animated.View
           pointerEvents="none"
-          blurTarget={target}
-          blurMethod="dimezisBlurViewSdk31Plus"
-          intensity={14}
-          tint="regular"
+          entering={pickerFadeIn}
+          exiting={pickerFadeOut}
           style={StyleSheet.absoluteFill}
-        />
+        >
+          <BlurView
+            pointerEvents="none"
+            blurTarget={target}
+            blurMethod="dimezisBlurViewSdk31Plus"
+            intensity={14}
+            tint="regular"
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
       )}
     </>
   );

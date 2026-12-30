@@ -19,6 +19,8 @@ import { isTerminalFocused } from "~/lib/terminalFocus";
 import { isModelPickerOpen } from "~/modelPickerVisibility";
 import { isInsideKeybindingCapture } from "~/shortcuts/dispatcher";
 
+const CTRL_HOLD_MS = 350;
+
 const pickerKeys = new Map<string, ThreadPickerCommand>([
   ["ArrowUp", "pickerUp"],
   ["ArrowDown", "pickerDown"],
@@ -37,19 +39,39 @@ export function inSidebarOrder(
       }[]
     | null,
 ): ThreadPickerLists {
-  const order = new Map<string, number>();
-  for (const row of rows) if (row.kind === "thread") order.set(row.key, order.size);
-  const rank = (thread: EnvironmentThreadShell) =>
-    order.get(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))) ?? Infinity;
-  const sorted = (threads: readonly EnvironmentThreadShell[]) =>
-    threads.toSorted((a, b) => rank(a) - rank(b));
+  if (folders) {
+    return {
+      ...lists,
+      activeThreads: folders.flatMap((folder) => [...folder.threads, ...folder.hiddenThreads]),
+    };
+  }
+  const byKey = new Map<string, EnvironmentThreadShell>();
+  for (const list of [
+    lists.pinnedThreads,
+    lists.activeThreads,
+    lists.workingThreads,
+    lists.snoozedThreads,
+  ]) {
+    for (const thread of list) {
+      byKey.set(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)), thread);
+    }
+  }
+  const ordered: Record<"pinned" | "active" | "working" | "snoozed", EnvironmentThreadShell[]> = {
+    pinned: [],
+    active: [],
+    working: [],
+    snoozed: [],
+  };
+  for (const row of rows) {
+    if (row.kind !== "thread" || row.section === "settled") continue;
+    const thread = byKey.get(row.key);
+    if (thread) ordered[row.section].push(thread);
+  }
   return {
-    pinnedThreads: sorted(lists.pinnedThreads),
-    activeThreads: folders
-      ? folders.flatMap((folder) => [...folder.threads, ...folder.hiddenThreads])
-      : sorted(lists.activeThreads),
-    workingThreads: sorted(lists.workingThreads),
-    snoozedThreads: sorted(lists.snoozedThreads),
+    pinnedThreads: ordered.pinned,
+    activeThreads: ordered.active,
+    workingThreads: ordered.working,
+    snoozedThreads: ordered.snoozed,
     settledThreads: lists.settledThreads,
   };
 }
@@ -75,9 +97,8 @@ export function ThreadPicker(props: {
   const { open, isMobile, openMobile, setOpen, setOpenMobile } = useSidebar();
   const [picker] = useState(createThreadPicker);
   const restore = useRef<((cancelled: boolean) => void) | null>(null);
-  const read = useStableCallback(() => props.read());
   const show = useStableCallback((row: ThreadPickerRow | null) => {
-    if (row && !props.selected) {
+    if (row && !restore.current) {
       const viewport = props.contentRef.current?.closest("[data-slot=scroll-area-viewport]");
       const scrollTop = viewport?.scrollTop ?? 0;
       const wasClosed = isMobile ? !openMobile : !open;
@@ -92,7 +113,7 @@ export function ThreadPicker(props: {
   });
   const enabled = useStableCallback(() => props.enabled);
   const send = useStableCallback((command: ThreadPickerCommand) => {
-    const ref = picker.handle(command, { current: props.current, read, show });
+    const ref = picker.handle(command, { current: props.current, read: props.read, show });
     if (command === "pickerCancel" || command === "pickerRelease") {
       restore.current?.(!ref);
       restore.current = null;
@@ -103,18 +124,39 @@ export function ThreadPicker(props: {
     const win = node?.ownerDocument.defaultView;
     if (!win) return;
     const doc = win.document;
+    let readyAt: number | null = null;
     const cancel = () => {
-      if (picker.active()) send("pickerCancel");
+      readyAt = null;
+      if (picker.isOpen()) send("pickerCancel");
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Control") {
         if (
-          !enabled() ||
+          !event.repeat &&
+          !event.defaultPrevented &&
+          !event.isComposing &&
+          !event.altKey &&
+          !event.metaKey &&
+          enabled() &&
+          !picker.isOpen()
+        )
+          readyAt = event.timeStamp + CTRL_HOLD_MS;
+        return;
+      }
+      if (!picker.isOpen()) {
+        if (readyAt === null) return;
+        const enter = event.key === "ArrowLeft" && event.timeStamp >= readyAt;
+        readyAt = null;
+        if (
+          !enter ||
+          !event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey ||
+          event.metaKey ||
           event.repeat ||
           event.defaultPrevented ||
           event.isComposing ||
-          event.altKey ||
-          event.metaKey ||
+          !enabled() ||
           isInsideKeybindingCapture(event.target) ||
           isCommandPaletteOpen() ||
           isRecentThreadSwitcherOpen() ||
@@ -124,10 +166,13 @@ export function ThreadPicker(props: {
           doc.activeElement?.closest('[role="dialog"],[role="alertdialog"],[role="menu"]')
         )
           return;
-        send("pickerHold");
+        send("pickerEnter");
+        if (picker.isOpen()) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
         return;
       }
-      if (!picker.active()) return;
       if (event.key === "Shift" && event.ctrlKey) return;
       const command =
         event.shiftKey && event.key === "ArrowUp"
@@ -135,14 +180,7 @@ export function ThreadPicker(props: {
           : event.shiftKey && event.key === "ArrowDown"
             ? "pickerRight"
             : pickerKeys.get(event.key);
-      if (
-        !picker.isOpen() ||
-        !command ||
-        !event.ctrlKey ||
-        event.altKey ||
-        event.metaKey ||
-        event.isComposing
-      ) {
+      if (!command || !event.ctrlKey || event.altKey || event.metaKey || event.isComposing) {
         cancel();
         return;
       }
@@ -151,7 +189,9 @@ export function ThreadPicker(props: {
       send(command);
     };
     const onKeyUp = (event: KeyboardEvent) => {
-      if (picker.active() && event.key === "Control" && !event.ctrlKey) send("pickerRelease");
+      if (event.key !== "Control" || event.ctrlKey) return;
+      readyAt = null;
+      if (picker.isOpen()) send("pickerRelease");
     };
     win.addEventListener("keydown", onKeyDown, true);
     win.addEventListener("keyup", onKeyUp, true);
@@ -167,7 +207,13 @@ export function ThreadPicker(props: {
   });
 
   return (
-    <div ref={listen} aria-live="polite" aria-atomic="true" className="sr-only">
+    <div
+      ref={listen}
+      data-thread-picker-open={props.selected ? "" : undefined}
+      aria-live="polite"
+      aria-atomic="true"
+      className="sr-only"
+    >
       {props.selected?.thread.title}
     </div>
   );

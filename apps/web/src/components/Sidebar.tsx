@@ -4064,7 +4064,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               snoozedThreads,
               settledThreads,
             },
-            buildSidebarItems(true),
+            projectFolders ? [] : buildSidebarItems(true),
             projectFolders,
           )
         }

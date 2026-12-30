@@ -60,7 +60,6 @@ export function HardwareKeyboardCommandProvider() {
   const activeThreadRef = activeRoute.threadRef;
   // #region kw:ctrl-thread-picker
   const [picker] = useState(createThreadPicker);
-  const pickerOpen = useAtomValue(threadPickerAtom) !== null;
   // #endregion kw:ctrl-thread-picker
   const activeThread = useAtomValue(
     activeThreadRef ? environmentThreadShells.threadShellAtom(activeThreadRef) : NO_THREAD,
@@ -108,7 +107,7 @@ export function HardwareKeyboardCommandProvider() {
       }
       // #region kw:ctrl-thread-picker
     } else {
-      commands.add("pickerHold");
+      for (const key of THREAD_PICKER_KEYS) commands.add(key);
       // #endregion kw:ctrl-thread-picker
     }
     if (canGoBackInActiveStack()) commands.add("back");
@@ -207,11 +206,10 @@ export function HardwareKeyboardCommandProvider() {
 
   // #region kw:ctrl-thread-picker
   useEffect(() => {
-    const commands = pickerOpen ? [...enabledCommands, ...THREAD_PICKER_KEYS] : enabledCommands;
-    setHardwareKeyboardCommands(commands, (raw) => {
+    setHardwareKeyboardCommands(enabledCommands, (raw) => {
       onCommand(raw as HardwareKeyboardCommand);
     });
-  }, [enabledCommands, onCommand, pickerOpen]);
+  }, [enabledCommands, onCommand]);
 
   useEffect(
     () => () => {

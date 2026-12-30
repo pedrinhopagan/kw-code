@@ -244,9 +244,11 @@ final class T3JumpModifierMonitor {
 
   // #region kw:ctrl-thread-picker
   var onPicker: ((String) -> Bool)?
+  private var pickerReadyAt: TimeInterval?
   private var pickingThread = false
 
   private func endPicker(commit: Bool) {
+    pickerReadyAt = nil
     guard pickingThread else { return }
     pickingThread = false
     _ = onPicker?(commit ? "pickerRelease" : "pickerCancel")
@@ -263,14 +265,23 @@ final class T3JumpModifierMonitor {
       let code = key.keyCode
       if code == .keyboardLeftControl || code == .keyboardRightControl {
         if press.phase == .began && !pickingThread &&
-          key.modifierFlags.subtracting([.control, .shift, .alphaShift, .numericPad]).isEmpty {
-          pickingThread = onPicker?("pickerHold") == true
+          key.modifierFlags.subtracting([.control, .alphaShift, .numericPad]).isEmpty {
+          pickerReadyAt = event.timestamp + 0.35
         } else if press.phase == .ended || press.phase == .cancelled {
           endPicker(commit: press.phase == .ended)
         }
         continue
       }
-      guard pickingThread, press.phase == .began else { continue }
+      guard press.phase == .began else { continue }
+      if !pickingThread {
+        guard let readyAt = pickerReadyAt else { continue }
+        pickerReadyAt = nil
+        guard code == .keyboardLeftArrow, event.timestamp >= readyAt,
+          key.modifierFlags.contains(.control),
+          key.modifierFlags.subtracting([.control, .alphaShift, .numericPad]).isEmpty else { continue }
+        pickingThread = onPicker?("pickerEnter") == true
+        return pickingThread
+      }
       let command: String
       switch code {
       case .keyboardLeftShift, .keyboardRightShift: continue

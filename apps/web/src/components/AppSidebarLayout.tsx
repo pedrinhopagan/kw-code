@@ -522,7 +522,7 @@ export function AppSidebarLayout({
         {/* #region kw:ctrl-thread-picker */}
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed inset-y-0 right-0 left-(--sidebar-width) z-50 hidden bg-background/10 backdrop-blur-xs md:group-has-[[data-thread-picker]]/sidebar-wrapper:block"
+          className="pointer-events-none fixed inset-y-0 right-0 left-(--sidebar-width) z-50 invisible bg-background/10 opacity-0 backdrop-blur-xs transition-[opacity,visibility] duration-150 ease-out motion-reduce:transition-none md:group-has-[[data-thread-picker-open]]/sidebar-wrapper:visible md:group-has-[[data-thread-picker-open]]/sidebar-wrapper:opacity-100"
         />
         {/* #endregion kw:ctrl-thread-picker */}
         <BackgroundThreadAnnouncer />
