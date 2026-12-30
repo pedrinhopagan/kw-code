@@ -2,6 +2,7 @@
 import {
   attachThreadPickerList,
   threadPickerAtom,
+  threadPickerShelves,
 } from "@t3tools/client-runtime/state/thread-list";
 // #endregion kw:ctrl-thread-picker
 import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
@@ -973,12 +974,13 @@ function ChatsContent() {
     pendingOrder,
     layoutTime,
   ]);
-  const {
-    threadListWorkingShelfExpanded: workingShelfExpanded,
-    threadListSnoozedShelfExpanded: snoozedShelfExpanded,
-    threadListSettledShelfExpanded: settledShelfExpanded,
-    threadListToggledGroups,
-  } = preferences;
+  // #region kw:ctrl-thread-picker
+  const { workingShelfExpanded, snoozedShelfExpanded, settledShelfExpanded } = threadPickerShelves(
+    pickerRow,
+    preferences,
+  );
+  const { threadListToggledGroups } = preferences;
+  // #endregion kw:ctrl-thread-picker
   const toggledGroupKeys = useMemo(
     () => new Set(threadListToggledGroups),
     [threadListToggledGroups],

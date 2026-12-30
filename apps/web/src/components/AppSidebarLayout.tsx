@@ -519,6 +519,12 @@ export function AppSidebarLayout({
           </>
         ) : null}
         {children}
+        {/* #region kw:ctrl-thread-picker */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-y-0 right-0 left-(--sidebar-width) z-50 hidden bg-background/10 backdrop-blur-xs md:group-has-[[data-thread-picker]]/sidebar-wrapper:block"
+        />
+        {/* #endregion kw:ctrl-thread-picker */}
         <BackgroundThreadAnnouncer />
         <RecentThreadSwitcher />
         <SidebarControl showSidebar={showSidebar} />

@@ -21,6 +21,14 @@ function isProjectClusterCollapsed(storedIds: ReadonlyArray<string>, clusterId: 
   return clusterId.startsWith(SNOOZED_CLUSTER_PREFIX) ? !toggled : toggled;
 }
 
+export function expandProjectCluster(storedIds: readonly string[], clusterId: string) {
+  if (!isProjectClusterCollapsed(storedIds, clusterId)) return storedIds;
+  const id = projectClusterStoredId(clusterId);
+  return clusterId.startsWith(SNOOZED_CLUSTER_PREFIX)
+    ? [...storedIds, id]
+    : storedIds.filter((stored) => stored !== id);
+}
+
 export const isProjectClusterMarker = (marker: string): marker is ProjectClusterMarker =>
   marker.startsWith(PROJECT_MARKER_PREFIX);
 

@@ -1,3 +1,9 @@
+// #region kw:ctrl-thread-picker
+import type { ComponentRef } from "react";
+import { BlurTargetView, BlurView } from "expo-blur";
+import { StyleSheet } from "react-native";
+import { threadPickerAtom } from "@t3tools/client-runtime/state/thread-list";
+// #endregion kw:ctrl-thread-picker
 import * as Dialog from "../../components/ui/Dialog";
 import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
@@ -484,7 +490,11 @@ function ReopenedThreadClose(props: {
 }
 
 export function ThreadRouteScreen(props: ThreadRouteScreenProps) {
-  return (
+  // #region kw:ctrl-thread-picker
+  const target = useRef<ComponentRef<typeof View>>(null);
+  const picking = useAtomValue(threadPickerAtom, (row) => row !== null);
+  const content = (
+    // #endregion kw:ctrl-thread-picker
     <ThreadScreenHost>
       {props.route.params?.draft ? (
         <NewTaskDraftRouteScreen
@@ -496,6 +506,25 @@ export function ThreadRouteScreen(props: ThreadRouteScreenProps) {
       )}
     </ThreadScreenHost>
   );
+  // #region kw:ctrl-thread-picker
+  return (
+    <>
+      <BlurTargetView ref={target} style={{ flex: 1 }}>
+        {content}
+      </BlurTargetView>
+      {picking && (
+        <BlurView
+          pointerEvents="none"
+          blurTarget={target}
+          blurMethod="dimezisBlurViewSdk31Plus"
+          intensity={14}
+          tint="regular"
+          style={StyleSheet.absoluteFill}
+        />
+      )}
+    </>
+  );
+  // #endregion kw:ctrl-thread-picker
 }
 
 function LiveThreadRouteController(props: ThreadRouteScreenProps) {

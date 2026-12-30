@@ -615,6 +615,26 @@ export interface ThreadPickerRow {
   readonly status: (typeof pickerStatuses)[number];
 }
 
+export function threadPickerShelves(
+  row: ThreadPickerRow | null,
+  saved:
+    | {
+        readonly threadListWorkingShelfExpanded?: boolean | undefined;
+        readonly threadListSnoozedShelfExpanded?: boolean | undefined;
+        readonly threadListSettledShelfExpanded?: boolean | undefined;
+      }
+    | undefined,
+) {
+  return {
+    workingShelfExpanded:
+      row?.status === "working" || saved?.threadListWorkingShelfExpanded === true,
+    snoozedShelfExpanded:
+      row?.status === "snoozed" || saved?.threadListSnoozedShelfExpanded === true,
+    settledShelfExpanded:
+      row?.status === "settled" || saved?.threadListSettledShelfExpanded === true,
+  };
+}
+
 const pickerKey = (thread: EnvironmentThreadShell) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 

@@ -1,3 +1,6 @@
+// #region kw:ctrl-thread-picker
+import { threadPickerAtom, threadPickerShelves } from "@t3tools/client-runtime/state/thread-list";
+// #endregion kw:ctrl-thread-picker
 import { useAtomValue } from "@effect/atom-react";
 import { toggleThreadGroupCollapse } from "@t3tools/client-runtime/state/thread-groups";
 import type { ThreadListGroupHeading } from "@t3tools/client-runtime/state/thread-list";
@@ -11,13 +14,13 @@ export function useThreadListShelfPreferences() {
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const loaded = AsyncResult.isSuccess(preferencesResult);
-  const snoozedShelfExpanded =
-    loaded && preferencesResult.value.threadListSnoozedShelfExpanded === true;
-  const settledShelfExpanded =
-    loaded && preferencesResult.value.threadListSettledShelfExpanded === true;
+  // #region kw:ctrl-thread-picker
+  const { workingShelfExpanded, snoozedShelfExpanded, settledShelfExpanded } = threadPickerShelves(
+    useAtomValue(threadPickerAtom),
+    loaded ? preferencesResult.value : undefined,
+  );
   const workingShelfEnabled = loaded && preferencesResult.value.workingShelfEnabled !== false;
-  const workingShelfExpanded =
-    loaded && preferencesResult.value.threadListWorkingShelfExpanded === true;
+  // #endregion kw:ctrl-thread-picker
   const boringSidebarEnabled = loaded && preferencesResult.value.boringSidebarEnabled === true;
   const collapsedFolders = loaded
     ? preferencesResult.value.threadListCollapsedProjectFolders

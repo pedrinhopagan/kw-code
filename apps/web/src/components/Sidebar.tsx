@@ -251,13 +251,17 @@ import {
   revealPickerRow,
   inSidebarOrder,
 } from "~/kw/ctrl-thread-picker/ThreadPicker";
-import type { ThreadPickerRow } from "@t3tools/client-runtime/state/thread-list";
+import {
+  threadPickerShelves,
+  type ThreadPickerRow,
+} from "@t3tools/client-runtime/state/thread-list";
 import {
   clusterRowsByProject,
   clusteredProjects,
   isProjectClusterMarker,
   projectClusterId,
   projectClusterMembers,
+  expandProjectCluster,
   threadProjectKey,
 } from "~/kw/sidebar-project-clusters/projectClusters.logic";
 import {
@@ -569,6 +573,9 @@ function routeThreadOnly(
 
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
 function useSidebarThreads(input: {
+  // #region kw:ctrl-thread-picker
+  readonly pickerRow: ThreadPickerRow | null;
+  // #endregion kw:ctrl-thread-picker
   readonly projectScopeKey: string | null;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   readonly serverConfigs: ReadonlySet<EnvironmentId>;
@@ -606,21 +613,31 @@ function useSidebarThreads(input: {
   );
   // Minute-quantized clocks would delay second-precise snooze wakes by up to a minute.
   const snoozeWakeClock = useSnoozeWakeClock(threads);
-  const [settledShelfExpanded, setSettledShelfExpanded] = useLocalStorage(
+  // #region kw:ctrl-thread-picker
+  const [threadListSettledShelfExpanded, setSettledShelfExpanded] = useLocalStorage(
     SETTLED_SHELF_EXPANDED_KEY,
     false,
     Schema.Boolean,
   );
-  const [snoozedShelfExpanded, setSnoozedShelfExpanded] = useLocalStorage(
+  const [threadListSnoozedShelfExpanded, setSnoozedShelfExpanded] = useLocalStorage(
     SNOOZED_SHELF_EXPANDED_KEY,
     false,
     Schema.Boolean,
   );
-  const [workingShelfExpanded, setWorkingShelfExpanded] = useLocalStorage(
+  const [threadListWorkingShelfExpanded, setWorkingShelfExpanded] = useLocalStorage(
     WORKING_SHELF_EXPANDED_KEY,
     false,
     Schema.Boolean,
   );
+  const { workingShelfExpanded, snoozedShelfExpanded, settledShelfExpanded } = threadPickerShelves(
+    input.pickerRow,
+    {
+      threadListWorkingShelfExpanded,
+      threadListSnoozedShelfExpanded,
+      threadListSettledShelfExpanded,
+    },
+  );
+  // #endregion kw:ctrl-thread-picker
   // Shared with the old per-project sidebar, so folders keep their open state.
   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
   const setProjectExpanded = useUiStateStore((store) => store.setProjectExpanded);
@@ -1581,6 +1598,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     delegatedUnderParent,
     // #region kw:ctrl-thread-picker
     routeRowThreadKey: listedRowKey,
+    pickerRow,
     // #endregion kw:ctrl-thread-picker
     departingThreadKey,
     folderGroups: boringSidebarEnabled
@@ -1606,6 +1624,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
   const projectOf = (thread: EnvironmentThreadShell) =>
     threadProjectKey(thread, logicalProjectKeys);
+  const pickerSection = pickerRow && sectionByThreadKey.get(pickerRow.key);
+  const collapsedIds =
+    pickerRow && pickerSection
+      ? expandProjectCluster(
+          projectClusters.collapsedIds,
+          `${pickerSection}:${projectOf(pickerRow.thread)}`,
+        )
+      : projectClusters.collapsedIds;
   // #endregion kw:sidebar-project-clusters
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
     useSidebarOutlines({
@@ -2673,7 +2699,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             isOutlined: (key) => outlines.has(key),
             projectOf,
             rowsOf,
-            collapsedIds: projectClusters.collapsedIds,
+            collapsedIds,
             routeRowThreadKey: listedRowKey,
             ...(section === "active" || section === "working"
               ? { rankOf: projectClusterOrder.rankOf }
@@ -4317,7 +4343,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   className={cn(
                     "relative flex flex-col gap-px",
                     // #region kw:ctrl-thread-picker
-                    "[&_[data-thread-picker]]:scroll-my-10 [&_[data-thread-picker]]:bg-primary/12 [&_[data-thread-picker]]:text-sidebar-foreground [&_[data-thread-picker]]:opacity-100 [&_[data-thread-picker]]:inset-ring-2 [&_[data-thread-picker]]:inset-ring-primary/75",
+                    "[&_[data-thread-picker]]:scroll-mt-20 [&_[data-thread-picker]]:scroll-mb-[min(25vh,12rem)] [&_[data-thread-picker]]:bg-primary/12 [&_[data-thread-picker]]:text-sidebar-foreground [&_[data-thread-picker]]:opacity-100 [&_[data-thread-picker]]:inset-ring-2 [&_[data-thread-picker]]:inset-ring-primary/75",
                     // #endregion kw:ctrl-thread-picker
                     sidebarListItems.length > 0 && "flex-1",
                     actionSweep !== null && "**:pointer-events-none",
@@ -4506,7 +4532,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           markerIndex: index,
                           threadByKey,
                           projectOf,
-                          collapsedIds: projectClusters.collapsedIds,
+                          collapsedIds,
                         });
                         items.push(
                           <SidebarProjectCluster
