@@ -91,7 +91,9 @@ function makeDesktopContentSecurityPolicy(input: DesktopProtocolRegistrationInpu
     `script-src ${scriptSources.join(" ")}`,
     `connect-src ${connectSources.join(" ")}`,
     `img-src 'self' ${input.scheme}: blob: data: http: https:`,
-    `media-src 'self' ${input.scheme}: blob: http: https:`,
+    // #region kw:html-drafts
+    `media-src 'self' ${input.scheme}: blob: data: http: https:`,
+    // #endregion kw:html-drafts
     "style-src 'self' 'unsafe-inline'",
     `font-src 'self' ${input.scheme}: data:`,
     "worker-src 'self' blob:",
